@@ -1,14 +1,14 @@
 // ============================================================
-// mihomo-config-kit v1.5.0 [MRS 全量二进制规则版] — Mihomo 覆写脚本（FlClash / Clash Party / Clash Meta）
+// mihomo-config-kit v1.6.0 [MRS 全量二进制规则版] — Mihomo 覆写脚本（FlClash / Clash Party / Clash Meta）
 // 本文件由 scripts/build.js 自动生成，请勿手动编辑
 // 覆盖内容：DNS(fake-ip) / Sniffer / 代理组 / rule-providers / rules
 // DNS：arc 缓存、respect-rules + nameserver-policy 防泄漏、fake-ip-filter 含 geosite:cn + 社区 rule-set:fakeip-filter
 // 分组顺序：策略选择 → 自动/手动 → 国内/国外 AI → 应用分流 → 漏网之鱼 → 区域节点组
-// 规则顺序：内网/private 直连 → NTP 直连 → 直连白名单 → googleapis.cn 例外 → MetaCubeX/meta-rules-dat 全量 .mrs 分流（domain + ipcidr no-resolve） → GEOIP,CN → GEOSITE,cn → 漏网之鱼
+// 规则顺序：内网四段 → NTP 直连 → 直连白名单（含拦截） → private 兜底 → googleapis.cn 例外 → MetaCubeX/meta-rules-dat 全量 .mrs 分流（domain + ipcidr no-resolve） → GEOIP,CN → GEOSITE,cn → 漏网之鱼
 // ============================================================
 
 var MIHOMO_KIT = {
-  "version": "1.5.0",
+  "version": "1.6.0",
   "variant": "mrs",
   "privateCidrs": [
     "127.0.0.0/8",
@@ -19,6 +19,8 @@ var MIHOMO_KIT = {
   "directRules": [
     "DOMAIN-SUFFIX,doubao.com,DIRECT",
     "DOMAIN-SUFFIX,doubaocdn.com,DIRECT",
+    "DOMAIN-SUFFIX,banksteel.com,DIRECT",
+    "DOMAIN-SUFFIX,banksteeltech.com,DIRECT",
     "DOMAIN-SUFFIX,byteimg.com,DIRECT",
     "DOMAIN-SUFFIX,bytescm.com,DIRECT",
     "DOMAIN-SUFFIX,bytegoofy.com,DIRECT",
@@ -39,7 +41,8 @@ var MIHOMO_KIT = {
     "DOMAIN-SUFFIX,ctobsnssdk.com,DIRECT",
     "DOMAIN-SUFFIX,dingtalk.com,DIRECT",
     "DOMAIN-SUFFIX,dingtalkapps.com,DIRECT",
-    "DOMAIN-SUFFIX,dingtalkcloud.com,DIRECT"
+    "DOMAIN-SUFFIX,dingtalkcloud.com,DIRECT",
+    "IP-CIDR,100.100.100.200/32,REJECT,no-resolve"
   ],
   "fakeIpFilter": [
     "*.lan",
@@ -74,7 +77,8 @@ var MIHOMO_KIT = {
   "geoxUrl": {
     "mmdb": "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@release/country.mmdb",
     "geoip": "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@release/geoip.dat",
-    "geosite": "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@release/geosite.dat"
+    "geosite": "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@release/geosite.dat",
+    "asn": "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@release/GeoLite2-ASN.mmdb"
   },
   "snifferSkipDomains": [
     "+.apple.com",
@@ -704,7 +708,7 @@ function main(config) {
     }
     var groups = [
       { name: D.G.strategy, type: "select", proxies: strategyOptions },
-      withProbe(buildAllNodesGroup({ name: D.G.auto })),
+      withProbe(buildAllNodesGroup({ name: D.G.auto, lazy: false })),
       buildAllNodesGroup({ name: D.G.manual, type: "select" })
     ];
 
@@ -752,14 +756,14 @@ function main(config) {
     };
     cfg["rule-providers"] = rp;
 
-    // ---------- 8. 规则：内网/private 直连 → NTP 直连 → 白名单 → 例外 → 分流 → 兜底 ----------
+    // ---------- 8. 规则：内网四段 → NTP 直连 → 置顶白名单/黑名单 → private 兜底 → 例外 → 分流 → 兜底 ----------
     var rules = [];
     D.privateCidrs.forEach(function (c) { rules.push("IP-CIDR," + c + ",DIRECT,no-resolve"); });
-    rules.push("GEOSITE,private,DIRECT");
-    rules.push("GEOIP,private,DIRECT,no-resolve");
     // 系统对时优先于业务分流：很多节点丢弃/限制 UDP 123，时间偏差会连带让 DoH 的 TLS 证书校验失败
     rules.push("AND,((DST-PORT,123),(NETWORK,udp)),DIRECT");
     D.directRules.forEach(function (r) { rules.push(r); });
+    rules.push("GEOSITE,private,DIRECT");
+    rules.push("GEOIP,private,DIRECT,no-resolve");
     // 修复 Google Play 下载/更新一直「等待中」：services.googleapis.cn 解析到境内 IP，需早于国内分流走代理
     rules.push("DOMAIN-SUFFIX,googleapis.cn," + D.G.strategy);
     D.rulesets.forEach(function (rs) {

@@ -26,7 +26,7 @@
 ## 1. 环境与快速上手
 
 ```bash
-cd ~/workspace/mihomo-config-kit
+cd ~/Public/github/mihomo-config-kit
 
 node scripts/build.js            # 生成 + 自检（唯一必须掌握的命令）
 ```
@@ -34,12 +34,16 @@ node scripts/build.js            # 生成 + 自检（唯一必须掌握的命令
 成功输出形如：
 
 ```
-✓ 已生成 dist/mihomo-config.js（18.4 KB）
-  分组 28 个 / 规则 68 条 / 规则源 35 个
-  自检通过：DNS / Sniffer / 分组顺序 / 区域匹配 / 伪节点剔除 / 规则引用 / provider 模式
+✓ 已生成 dist/mihomo-config.js [Classical 标准版 (yfamilys)]（约 20 KB）
+  分组 29 个 / 规则 72 条 / 规则源 36 个
+✓ 已生成 dist/mihomo-config.yaml [Classical 标准版 (yfamilys)]（约 25 KB）
+  ...
+✓ 已生成 dist/mihomo-config-mrs.js [MRS 二进制版 (MetaCubeX)]（约 23 KB）
+✓ 已生成 dist/mihomo-config-mrs.yaml [MRS 二进制版 (MetaCubeX)]（约 28 KB）
+  自检通过：DNS / Sniffer / 分组顺序 / 区域匹配 / 伪节点剔除 / 规则引用 / provider 模式 / MRS 校验 / YAML 产物校验
 ```
 
-环境要求：Node.js ≥ 18（CI 用 20）；`mihomo` 内核在 `/opt/homebrew/bin/mihomo`（本机已装，用于内核级校验）。
+环境要求：Node.js ≥ 18（CI 用 20）。内核级校验需本机安装 `mihomo`（如 `brew install mihomo`，示例路径 `/opt/homebrew/bin/mihomo`）。
 
 ---
 
@@ -47,11 +51,14 @@ node scripts/build.js            # 生成 + 自检（唯一必须掌握的命令
 
 | 文件 | 职责 | 什么时候动它 |
 |---|---|---|
-| `config/direct-domains.txt` | 置顶直连白名单（数据文件，23 条） | 某个 App 的域名被 `ai-global.rule` 判进了国外 AI 代理组 |
+| `config/direct-domains.txt` | 置顶直连白名单（数据文件，26 条，含一条 CGNAT 元数据 REJECT） | 某个 App 的域名被 `ai-global.rule` 判进了国外 AI 代理组 |
 | `scripts/build.js` 顶部数据区 | 区域正则、应用分组、规则源、DNS、探测地址 | 改分组结构、加区域、换规则源 |
 | `scripts/build.js` 中段 `RUNTIME` 模板 | 运行时逻辑（真正跑在客户端里的代码） | 改运行时行为（极少需要） |
-| `dist/mihomo-config.js` | **构建产物，不要手改**，由构建覆盖 | 只读，用于对比/排障 |
-| `.github/workflows/build.yml` | CI：push 或每周一 04:00 重建并回提交 `dist/mihomo-config.js` | 改触发条件 |
+| `scripts/build.js` 的 `generateYaml` / `toYamlLines` | 把 JS 覆写逻辑复用为 YAML 产物（零依赖手写序列化） | 改 YAML 结构或加新段落 |
+| `dist/mihomo-config.js` / `dist/mihomo-config-mrs.js` | **构建产物，不要手改**，由构建覆盖 | 只读，用于对比/排障 |
+| `dist/mihomo-config.yaml` / `dist/mihomo-config-mrs.yaml` | **构建产物**，供 ClashMac 等不支持 JS 覆写的客户端使用 | 只读 |
+| `config.local.yaml` | 本机私有配置（已 gitignore）；构建 MRS 版时自动同步规则，仅保留本地 `proxy-providers` | 本机调试独立主配置 |
+| `.github/workflows/build.yml` | CI：push 或每周一 04:00 重建并回提交 `dist/` 全部产物 | 改触发条件 |
 
 `scripts/build.js` 里的关键常量（按名字搜，别按行号，行号会漂）：
 
@@ -65,7 +72,7 @@ node scripts/build.js            # 生成 + 自检（唯一必须掌握的命令
 | `REGION_GROUPS` | 区域 url-test 组：`include` / `exclude` 是 JS 正则 |
 | `APP_GROUPS` | 应用分流组，`style` 决定可选项来源 |
 | `RULE_BASE` / `COMMUNITY_FAKEIP_FILTER_URL` | yfamilys 分流源地址 / 社区 fake-ip 清单地址（v1.4.0 起已无 `ANTI_AD_URL`） |
-| `RULESETS` | 规则源 → 目标组映射（顺序即规则优先级） |
+| `RULESETS` / `MRS_RULE_BASE` / `MRS_RULESETS` | Classical 规则源 → 目标组映射 / MRS 二进制源地址 / MRS 规则源 → 目标组映射（顺序即规则优先级） |
 
 ---
 
@@ -114,7 +121,7 @@ npm i js-yaml --silent --no-fund --no-audit
 cat > run.js <<'EOF'
 const fs=require("fs"), vm=require("vm");
 const yaml=require("/tmp/mihomo-verify/node_modules/js-yaml");
-const script=fs.readFileSync(process.env.HOME+"/workspace/mihomo-config-kit/dist/mihomo-config.js","utf8");
+const script=fs.readFileSync(process.env.HOME+"/Public/github/mihomo-config-kit/dist/mihomo-config.js","utf8");
 const profile=fs.readFileSync(process.env.HOME+"/Library/Application Support/com.follow.clash/profiles/375849039972798464.yaml","utf8");
 const sb={console:{log(){},error(){},warn(){}}};
 vm.createContext(sb); vm.runInContext(script,sb);
@@ -145,6 +152,7 @@ cp "$HOME/Library/Application Support/com.follow.clash/"{GEOIP.metadb,GEOSITE.da
 | **注入的 IIFE 必须有前导分号** | 上游遗留的经验：无分号风格下 `foo(...)` 后接 `(function(){})()` 会被 ASI 解析成函数调用链，异常还会被 `try/catch` 吞掉 → 补丁静默失效 |
 | **代理组不得自引用** | `🚀 策略选择` 的选项列表里不能再出现自己，Clash 会报错或行为异常。自检已覆盖 |
 | **url-test 组不能含伪节点** | 订阅里的 `Traffic: 32.71 GB | 150 GB` 这类信息行被当成节点测速，必然失败刷屏。`INFO_NODE_RE` 负责剔除，自检会断言 |
+| **YAML 枚举值必须加引号** | YAML 1.1 会把裸 `off` / `yes` / `no` 解析成布尔值，`find-process-mode` 必须以 `"off"` 输出；`verifyYaml` 已断言 |
 | **产物不得写时间戳** | 破坏可复现构建：同一源码每次产物不同 → CI 每轮都产生只改时间戳的 bot 提交 |
 | **区域组排在应用组之后** | 用户明确要求面板顺序：策略 → 自动/手动 → 应用分流 → 漏网之鱼 → 区域节点组（v1.4.0 起已无广告拦截组）。自检会断言 |
 | **yfamilys 分流源必须是 `behavior: classical` + `format: yaml`** | yfamilys 的 `.rule` 文件是 `payload:` 列表格式；mrs（二进制 succinct-trie）无法用文本方式校验，排障时极难定位。唯一例外是社区 fake-ip 清单（`behavior: domain` + `format: mrs`），它只供 DNS 查询、不产出 `RULE-SET` |
@@ -209,13 +217,14 @@ v1.4.0 移除 anti-AD 后，**置顶白名单 `config/direct-domains.txt` 仍然
 ## 8. 规则优先级（改动前必须理解）
 
 ```
-1  IP-CIDR 内网四段 + GEOSITE,private + GEOIP,private,no-resolve → DIRECT
+1  IP-CIDR 内网四段（no-resolve） → DIRECT
 2  AND,((DST-PORT,123),(NETWORK,udp)) → DIRECT（NTP，早于所有 RULE-SET）
-3  config/direct-domains.txt 白名单 → DIRECT / REJECT（逐条，置顶）
-4  DOMAIN-SUFFIX,googleapis.cn → 🚀 策略选择（Google Play 下载例外）
-5  RULESETS 34 组 → 各应用组（ai-cn / ai-global / Microsoft / Apple / … / ASN-CN）
-6  GEOIP,CN,no-resolve → 🌐 全球直连（按 IP）；GEOSITE,cn → 🌐 全球直连（按域名）
-7  MATCH → 🐟 漏网之鱼
+3  config/direct-domains.txt 白名单 / 拦截（逐条，置顶；含 100.100.100.200/32 REJECT）
+4  GEOSITE,private + GEOIP,private,no-resolve → DIRECT（私网兜底）
+5  DOMAIN-SUFFIX,googleapis.cn → 🚀 策略选择（Google Play 下载例外）
+6  RULESETS 35 组（MRS 40 组）→ 各应用组（ai-cn / ai-global / Microsoft / Apple / … / ASN-CN）
+7  GEOIP,CN,no-resolve → 🌐 全球直连（按 IP）；GEOSITE,cn → 🌐 全球直连（按域名）
+8  MATCH → 🐟 漏网之鱼
 ```
 
 **先匹配先生效**：想让某个域名强制直连，唯一入口是第 3 层白名单（置顶，早于所有 `RULE-SET`）。想让某个域名强制走代理且不被国内兜底捞回，要插在 `GEOSITE,cn` 之前——`googleapis.cn` 就是这么做的。

@@ -1,0 +1,999 @@
+# ============================================================
+# mihomo-config-kit v1.6.0 [MRS 全量二进制规则版] — Mihomo YAML 配置（ClashMac / Mihomo 系客户端）
+# 本文件由 scripts/build.js 自动生成，请勿手动编辑
+#
+# 使用方式：
+#   1) 作为 YAML 覆写（Override / Mixin）：直接导入，所有分组已启用 include-all，自动接管订阅节点并剔除伪节点
+#   2) 作为独立主配置：取消下方 proxy-providers 注释并填入你的订阅链接即可独立运行
+# 规则顺序：内网四段 → NTP 直连 → 直连白名单（含拦截） → private 兜底 → googleapis.cn 例外 → MetaCubeX/meta-rules-dat 全量 .mrs 分流（domain + ipcidr no-resolve） → GEOIP,CN → GEOSITE,cn → 漏网之鱼
+# ============================================================
+
+# ---------- 1. 基础参数 ----------
+mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: warning
+unified-delay: true
+tcp-concurrent: true
+find-process-mode: "off"
+keep-alive-idle: 180
+keep-alive-interval: 30
+geodata-mode: false
+geodata-loader: memconservative
+geox-url:
+  mmdb: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@release/country.mmdb"
+  geoip: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@release/geoip.dat"
+  geosite: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@release/geosite.dat"
+  asn: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@release/GeoLite2-ASN.mmdb"
+external-controller: "127.0.0.1:9090"
+secret: ""
+external-ui: "./ui"
+external-ui-url: "https://github.com/Zephyruso/zashboard/releases/latest/download/dist.zip"
+profile:
+  store-selected: true
+  store-fake-ip: true
+tun:
+  enable: true
+  stack: mixed
+  auto-route: true
+  auto-redirect: true
+  auto-detect-interface: true
+  dns-hijack:
+    - "any:53"
+    - "tcp://any:53"
+
+# ---------- 2. DNS（fake-ip + 本地 hosts + 防 DNS 泄漏分流） ----------
+dns:
+  enable: true
+  listen: "127.0.0.1:1053"
+  ipv6: false
+  prefer-h3: false
+  enhanced-mode: fake-ip
+  fake-ip-range: "198.18.0.1/16"
+  fake-ip-filter-mode: blacklist
+  cache-algorithm: arc
+  use-system-hosts: true
+  respect-rules: true
+  default-nameserver:
+    - "223.5.5.5"
+    - "119.29.29.29"
+  proxy-server-nameserver:
+    - "https://223.5.5.5/dns-query"
+    - "https://doh.pub/dns-query"
+  direct-nameserver:
+    - "https://223.5.5.5/dns-query"
+    - "https://doh.pub/dns-query"
+  nameserver:
+    - "https://1.1.1.1/dns-query"
+    - "https://8.8.8.8/dns-query"
+    - "https://dns.google/dns-query"
+  nameserver-policy:
+    "geosite:cn,private":
+      - "https://223.5.5.5/dns-query"
+      - "https://doh.pub/dns-query"
+  fake-ip-filter:
+    - "*.lan"
+    - "*.local"
+    - "+.in-addr.arpa"
+    - localhost.ptlogin2.qq.com
+    - "+.ntp.org"
+    - time.windows.com
+    - time.apple.com
+    - "+.stun.*"
+    - "+.stun.*.*"
+    - "+.stun.*.*.*"
+    - "+.stun.*.*.*.*"
+    - "+.srv.nintendo.net"
+    - "+.stun.playstation.net"
+    - "+.msftconnecttest.com"
+    - "+.msftncsi.com"
+    - msftconnecttest.com
+    - "xbox.*.microsoft.com"
+    - "*.battlenet.com.cn"
+    - "*.battlenet.com"
+    - "*.blzstatic.cn"
+    - "+.market.xiaomi.com"
+    - "geosite:private"
+    - "geosite:cn"
+    - "rule-set:fakeip-filter"
+
+# ---------- 3. Sniffer（识别 IP 直连里的域名，内网网段豁免） ----------
+sniffer:
+  enable: true
+  force-dns-mapping: false
+  parse-pure-ip: true
+  override-destination: false
+  sniff:
+    HTTP:
+      ports:
+        - 80
+        - "8080-8880"
+    TLS:
+      ports:
+        - 443
+        - 8443
+    QUIC:
+      ports:
+        - 443
+        - 8443
+  skip-dst-address:
+    - "127.0.0.0/8"
+    - "10.0.0.0/8"
+    - "172.16.0.0/12"
+    - "192.168.0.0/16"
+  skip-domain:
+    - "+.apple.com"
+    - "+.openai.com"
+    - "+.oaistatic.com"
+    - "+.oaiusercontent.com"
+    - "+.chatgpt.com"
+
+# ---------- 4. 订阅源模板（作为独立主配置时取消注释并替换订阅链接；作为 YAML 覆写时保持注释） ----------
+# proxy-providers:
+#   Sub:
+#     type: http
+#     url: "https://example.com/sub"
+#     path: ./providers/proxies/sub.yaml
+#     interval: 86400
+#     health-check:
+#       enable: true
+#       url: "https://www.gstatic.com/generate_204"
+#       interval: 300
+#       timeout: 5000
+#       lazy: true
+#       expected-status: 204
+
+# ---------- 5. 代理组（策略 → 自动/手动 → 应用分流 → 漏网之鱼 → 区域节点组） ----------
+proxy-groups:
+  - name: "🚀 策略选择"
+    type: select
+    proxies:
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "♻️ 自动选择"
+    type: url-test
+    include-all: true
+    exclude-type: "direct|reject"
+    exclude-filter: "(?i)((剩余|官网|套餐|流量|到期|过期|更新|刷新|订阅|群|网址|客服|欢迎|加入|Expire|Traffic|Reset|重置|距离下次|已用|(^|[^A-Za-z0-9])(\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+\\s*Days?)([^A-Za-z0-9]|$)))"
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 30
+    timeout: 5000
+    lazy: false
+    max-failed-times: 5
+    expected-status: 204
+  - name: "👐 手动选择"
+    type: select
+    include-all: true
+    exclude-type: "direct|reject"
+    exclude-filter: "(?i)((剩余|官网|套餐|流量|到期|过期|更新|刷新|订阅|群|网址|客服|欢迎|加入|Expire|Traffic|Reset|重置|距离下次|已用|(^|[^A-Za-z0-9])(\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+\\s*Days?)([^A-Za-z0-9]|$)))"
+  - name: "🇨🇳 国内 AI"
+    type: select
+    proxies:
+      - DIRECT
+      - "🚀 策略选择"
+  - name: "🌍 国外 AI"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "📲 Telegram"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "📹 YouTube"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "🎥 Netflix"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "🎬 Disney+"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "🎻 Spotify"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "📄 Twitter"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "👤 Facebook"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "📖 Reddit"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "🐦 Discord"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "🪙 Paypal"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "🎮 游戏平台"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "🍿 国外媒体"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "🐙 GitHub"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "Ⓜ️ 微软服务"
+    type: select
+    proxies:
+      - DIRECT
+      - "🚀 策略选择"
+  - name: "🍎 苹果服务"
+    type: select
+    proxies:
+      - DIRECT
+      - "🚀 策略选择"
+  - name: "📽 哔哩哔哩"
+    type: select
+    proxies:
+      - DIRECT
+      - "🚀 策略选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+  - name: "🍔 国内媒体"
+    type: select
+    proxies:
+      - DIRECT
+      - "🚀 策略选择"
+  - name: "🍟 新浪微博"
+    type: select
+    proxies:
+      - DIRECT
+      - "🚀 策略选择"
+  - name: "🌐 全球直连"
+    type: select
+    proxies:
+      - DIRECT
+      - "🚀 策略选择"
+  - name: "🐟 漏网之鱼"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - DIRECT
+  - name: "🇭🇰 香港节点"
+    type: url-test
+    include-all: true
+    exclude-type: "direct|reject"
+    filter: "(?i)(港|hk|hong ?kong)"
+    exclude-filter: "(?i)((剩余|官网|套餐|流量|到期|过期|更新|刷新|订阅|群|网址|客服|欢迎|加入|Expire|Traffic|Reset|重置|距离下次|已用|(^|[^A-Za-z0-9])(\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+\\s*Days?)([^A-Za-z0-9]|$))|美|us|台|tw|日|jp|新加坡|sg|韩|kr)"
+    empty-fallback: REJECT
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 30
+    timeout: 5000
+    lazy: true
+    max-failed-times: 5
+    expected-status: 204
+  - name: "🇨🇳 台湾节点"
+    type: url-test
+    include-all: true
+    exclude-type: "direct|reject"
+    filter: "(?i)(台|tw|taiwan)"
+    exclude-filter: "(?i)((剩余|官网|套餐|流量|到期|过期|更新|刷新|订阅|群|网址|客服|欢迎|加入|Expire|Traffic|Reset|重置|距离下次|已用|(^|[^A-Za-z0-9])(\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+\\s*Days?)([^A-Za-z0-9]|$)))"
+    empty-fallback: REJECT
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 30
+    timeout: 5000
+    lazy: true
+    max-failed-times: 5
+    expected-status: 204
+  - name: "🇯🇵 日本节点"
+    type: url-test
+    include-all: true
+    exclude-type: "direct|reject"
+    filter: "(?i)(日|jp|japan|东京|大阪|tokyo|osaka)"
+    exclude-filter: "(?i)((剩余|官网|套餐|流量|到期|过期|更新|刷新|订阅|群|网址|客服|欢迎|加入|Expire|Traffic|Reset|重置|距离下次|已用|(^|[^A-Za-z0-9])(\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+\\s*Days?)([^A-Za-z0-9]|$)))"
+    empty-fallback: REJECT
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 30
+    timeout: 5000
+    lazy: true
+    max-failed-times: 5
+    expected-status: 204
+  - name: "🇸🇬 新加坡节点"
+    type: url-test
+    include-all: true
+    exclude-type: "direct|reject"
+    filter: "(?i)(新加坡|狮城|sg|singapore)"
+    exclude-filter: "(?i)((剩余|官网|套餐|流量|到期|过期|更新|刷新|订阅|群|网址|客服|欢迎|加入|Expire|Traffic|Reset|重置|距离下次|已用|(^|[^A-Za-z0-9])(\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+\\s*Days?)([^A-Za-z0-9]|$)))"
+    empty-fallback: REJECT
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 30
+    timeout: 5000
+    lazy: true
+    max-failed-times: 5
+    expected-status: 204
+  - name: "🇰🇷 韩国节点"
+    type: url-test
+    include-all: true
+    exclude-type: "direct|reject"
+    filter: "(?i)(韩|kr|korea|首尔|seoul)"
+    exclude-filter: "(?i)((剩余|官网|套餐|流量|到期|过期|更新|刷新|订阅|群|网址|客服|欢迎|加入|Expire|Traffic|Reset|重置|距离下次|已用|(^|[^A-Za-z0-9])(\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+\\s*Days?)([^A-Za-z0-9]|$)))"
+    empty-fallback: REJECT
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 30
+    timeout: 5000
+    lazy: true
+    max-failed-times: 5
+    expected-status: 204
+  - name: "🇺🇸 美国节点"
+    type: url-test
+    include-all: true
+    exclude-type: "direct|reject"
+    filter: "(?i)(美|us|united ?states|america|洛杉矶|圣何塞|西雅图|凤凰城|los ?angeles|seattle|san ?jose)"
+    exclude-filter: "(?i)((剩余|官网|套餐|流量|到期|过期|更新|刷新|订阅|群|网址|客服|欢迎|加入|Expire|Traffic|Reset|重置|距离下次|已用|(^|[^A-Za-z0-9])(\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+\\s*Days?)([^A-Za-z0-9]|$))|俄罗斯|russia|新加坡|singapore|韩国|korea|台湾|taiwan|香港|hong ?kong|日本|japan|australia|austria|澳大利亚|奥地利)"
+    empty-fallback: REJECT
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 30
+    timeout: 5000
+    lazy: true
+    max-failed-times: 5
+    expected-status: 204
+  - name: "🇬🇧 英国节点"
+    type: url-test
+    include-all: true
+    exclude-type: "direct|reject"
+    filter: "(?i)(英|uk|伦敦|london|manchester|曼彻斯特)"
+    exclude-filter: "(?i)((剩余|官网|套餐|流量|到期|过期|更新|刷新|订阅|群|网址|客服|欢迎|加入|Expire|Traffic|Reset|重置|距离下次|已用|(^|[^A-Za-z0-9])(\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+\\s*Days?)([^A-Za-z0-9]|$))|乌克兰|ukraine|日本|japan|fukuoka|福冈)"
+    empty-fallback: REJECT
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 30
+    timeout: 5000
+    lazy: true
+    max-failed-times: 5
+    expected-status: 204
+  - name: "🇩🇪 德国节点"
+    type: url-test
+    include-all: true
+    exclude-type: "direct|reject"
+    filter: "(?i)(德|germany|柏林|慕尼黑|法兰克福|frankfurt)"
+    exclude-filter: "(?i)((剩余|官网|套餐|流量|到期|过期|更新|刷新|订阅|群|网址|客服|欢迎|加入|Expire|Traffic|Reset|重置|距离下次|已用|(^|[^A-Za-z0-9])(\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+\\s*Days?)([^A-Za-z0-9]|$))|印度|india|德里|马德里|阿德莱德)"
+    empty-fallback: REJECT
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 30
+    timeout: 5000
+    lazy: true
+    max-failed-times: 5
+    expected-status: 204
+  - name: "🇷🇺 俄罗斯节点"
+    type: url-test
+    include-all: true
+    exclude-type: "direct|reject"
+    filter: "(?i)(俄|russia|莫斯科|moscow|圣彼得堡)"
+    exclude-filter: "(?i)((剩余|官网|套餐|流量|到期|过期|更新|刷新|订阅|群|网址|客服|欢迎|加入|Expire|Traffic|Reset|重置|距离下次|已用|(^|[^A-Za-z0-9])(\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+\\s*Days?)([^A-Za-z0-9]|$)))"
+    empty-fallback: REJECT
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 30
+    timeout: 5000
+    lazy: true
+    max-failed-times: 5
+    expected-status: 204
+  - name: "🇨🇦 加拿大节点"
+    type: url-test
+    include-all: true
+    exclude-type: "direct|reject"
+    filter: "(?i)(加拿大|canada|多伦多|温哥华|toronto|vancouver)"
+    exclude-filter: "(?i)((剩余|官网|套餐|流量|到期|过期|更新|刷新|订阅|群|网址|客服|欢迎|加入|Expire|Traffic|Reset|重置|距离下次|已用|(^|[^A-Za-z0-9])(\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+\\s*Days?)([^A-Za-z0-9]|$)))"
+    empty-fallback: REJECT
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 30
+    timeout: 5000
+    lazy: true
+    max-failed-times: 5
+    expected-status: 204
+  - name: "🇮🇳 印度节点"
+    type: url-test
+    include-all: true
+    exclude-type: "direct|reject"
+    filter: "(?i)(印度|india|孟买|mumbai|新德里|delhi)"
+    exclude-filter: "(?i)((剩余|官网|套餐|流量|到期|过期|更新|刷新|订阅|群|网址|客服|欢迎|加入|Expire|Traffic|Reset|重置|距离下次|已用|(^|[^A-Za-z0-9])(\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+\\s*Days?)([^A-Za-z0-9]|$)))"
+    empty-fallback: REJECT
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 30
+    timeout: 5000
+    lazy: true
+    max-failed-times: 5
+    expected-status: 204
+
+# ---------- 6. 规则源 ----------
+rule-providers:
+  ai-cn:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/category-ai-cn.mrs"
+    path: "./providers/rules/mrs-ai-cn.mrs"
+    interval: 86400
+  ai-global:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/category-ai-!cn.mrs"
+    path: "./providers/rules/mrs-ai-global.mrs"
+    interval: 86400
+  github:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/github.mrs"
+    path: "./providers/rules/mrs-github.mrs"
+    interval: 86400
+  microsoft:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/microsoft.mrs"
+    path: "./providers/rules/mrs-microsoft.mrs"
+    interval: 86400
+  apple-proxy:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/apple-intelligence.mrs"
+    path: "./providers/rules/mrs-apple-proxy.mrs"
+    interval: 86400
+  apple:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/apple.mrs"
+    path: "./providers/rules/mrs-apple.mrs"
+    interval: 86400
+  apple-cn:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/apple-cn.mrs"
+    path: "./providers/rules/mrs-apple-cn.mrs"
+    interval: 86400
+  telegram:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/telegram.mrs"
+    path: "./providers/rules/mrs-telegram.mrs"
+    interval: 86400
+  telegram-ip:
+    type: http
+    behavior: ipcidr
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geoip/telegram.mrs"
+    path: "./providers/rules/mrs-telegram-ip.mrs"
+    interval: 86400
+  weibo:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/sina.mrs"
+    path: "./providers/rules/mrs-weibo.mrs"
+    interval: 86400
+  tencent:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/tencent.mrs"
+    path: "./providers/rules/mrs-tencent.mrs"
+    interval: 86400
+  twitter:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/twitter.mrs"
+    path: "./providers/rules/mrs-twitter.mrs"
+    interval: 86400
+  twitter-ip:
+    type: http
+    behavior: ipcidr
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geoip/twitter.mrs"
+    path: "./providers/rules/mrs-twitter-ip.mrs"
+    interval: 86400
+  games-cn:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/category-games-cn.mrs"
+    path: "./providers/rules/mrs-games-cn.mrs"
+    interval: 86400
+  steam-cn:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/steam@cn.mrs"
+    path: "./providers/rules/mrs-steam-cn.mrs"
+    interval: 86400
+  playstation:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/playstation.mrs"
+    path: "./providers/rules/mrs-playstation.mrs"
+    interval: 86400
+  epic:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/epicgames.mrs"
+    path: "./providers/rules/mrs-epic.mrs"
+    interval: 86400
+  sony:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/sony.mrs"
+    path: "./providers/rules/mrs-sony.mrs"
+    interval: 86400
+  steam:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/steam.mrs"
+    path: "./providers/rules/mrs-steam.mrs"
+    interval: 86400
+  nintendo:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/nintendo.mrs"
+    path: "./providers/rules/mrs-nintendo.mrs"
+    interval: 86400
+  blizzard:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/blizzard.mrs"
+    path: "./providers/rules/mrs-blizzard.mrs"
+    interval: 86400
+  spotify:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/spotify.mrs"
+    path: "./providers/rules/mrs-spotify.mrs"
+    interval: 86400
+  paypal:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/paypal.mrs"
+    path: "./providers/rules/mrs-paypal.mrs"
+    interval: 86400
+  facebook:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/facebook.mrs"
+    path: "./providers/rules/mrs-facebook.mrs"
+    interval: 86400
+  facebook-ip:
+    type: http
+    behavior: ipcidr
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geoip/facebook.mrs"
+    path: "./providers/rules/mrs-facebook-ip.mrs"
+    interval: 86400
+  reddit:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/reddit.mrs"
+    path: "./providers/rules/mrs-reddit.mrs"
+    interval: 86400
+  discord:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/discord.mrs"
+    path: "./providers/rules/mrs-discord.mrs"
+    interval: 86400
+  youtube:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/youtube.mrs"
+    path: "./providers/rules/mrs-youtube.mrs"
+    interval: 86400
+  netflix:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/netflix.mrs"
+    path: "./providers/rules/mrs-netflix.mrs"
+    interval: 86400
+  netflix-ip:
+    type: http
+    behavior: ipcidr
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geoip/netflix.mrs"
+    path: "./providers/rules/mrs-netflix-ip.mrs"
+    interval: 86400
+  disney:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/disney.mrs"
+    path: "./providers/rules/mrs-disney.mrs"
+    interval: 86400
+  bilibili:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/bilibili.mrs"
+    path: "./providers/rules/mrs-bilibili.mrs"
+    interval: 86400
+  china-media:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/category-entertainment-cn.mrs"
+    path: "./providers/rules/mrs-china-media.mrs"
+    interval: 86400
+  proxy-media:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/category-entertainment.mrs"
+    path: "./providers/rules/mrs-proxy-media.mrs"
+    interval: 86400
+  twitch:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/twitch.mrs"
+    path: "./providers/rules/mrs-twitch.mrs"
+    interval: 86400
+  douyu:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/douyu.mrs"
+    path: "./providers/rules/mrs-douyu.mrs"
+    interval: 86400
+  google:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/google.mrs"
+    path: "./providers/rules/mrs-google.mrs"
+    interval: 86400
+  google-ip:
+    type: http
+    behavior: ipcidr
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geoip/google.mrs"
+    path: "./providers/rules/mrs-google-ip.mrs"
+    interval: 86400
+  gfw:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/gfw.mrs"
+    path: "./providers/rules/mrs-gfw.mrs"
+    interval: 86400
+  proxy:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/geolocation-!cn.mrs"
+    path: "./providers/rules/mrs-proxy.mrs"
+    interval: 86400
+  fakeip-filter:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/wwqgtxx/clash-rules@release/fakeip-filter.mrs"
+    path: "./providers/rules/fakeip-filter.mrs"
+    interval: 86400
+
+# ---------- 7. 分流规则 ----------
+rules:
+  - "IP-CIDR,127.0.0.0/8,DIRECT,no-resolve"
+  - "IP-CIDR,10.0.0.0/8,DIRECT,no-resolve"
+  - "IP-CIDR,172.16.0.0/12,DIRECT,no-resolve"
+  - "IP-CIDR,192.168.0.0/16,DIRECT,no-resolve"
+  - "AND,((DST-PORT,123),(NETWORK,udp)),DIRECT"
+  - "DOMAIN-SUFFIX,doubao.com,DIRECT"
+  - "DOMAIN-SUFFIX,doubaocdn.com,DIRECT"
+  - "DOMAIN-SUFFIX,banksteel.com,DIRECT"
+  - "DOMAIN-SUFFIX,banksteeltech.com,DIRECT"
+  - "DOMAIN-SUFFIX,byteimg.com,DIRECT"
+  - "DOMAIN-SUFFIX,bytescm.com,DIRECT"
+  - "DOMAIN-SUFFIX,bytegoofy.com,DIRECT"
+  - "DOMAIN-SUFFIX,bytednsdoc.com,DIRECT"
+  - "DOMAIN-SUFFIX,bytecdntp.com,DIRECT"
+  - "DOMAIN-SUFFIX,bytetos.com,DIRECT"
+  - "DOMAIN-SUFFIX,douyinpic.com,DIRECT"
+  - "DOMAIN-SUFFIX,douyinstatic.com,DIRECT"
+  - "DOMAIN-SUFFIX,volccdn.com,DIRECT"
+  - "DOMAIN-SUFFIX,volces.com,DIRECT"
+  - "DOMAIN-SUFFIX,volcengine.com,DIRECT"
+  - "DOMAIN-SUFFIX,snssdk.com,DIRECT"
+  - "DOMAIN-SUFFIX,pstatp.com,DIRECT"
+  - "DOMAIN-SUFFIX,zijieapi.com,DIRECT"
+  - "DOMAIN-SUFFIX,ibytedapm.com,DIRECT"
+  - "DOMAIN-SUFFIX,bytedance.com,DIRECT"
+  - "DOMAIN-SUFFIX,bytedance.net,DIRECT"
+  - "DOMAIN-SUFFIX,ctobsnssdk.com,DIRECT"
+  - "DOMAIN-SUFFIX,dingtalk.com,DIRECT"
+  - "DOMAIN-SUFFIX,dingtalkapps.com,DIRECT"
+  - "DOMAIN-SUFFIX,dingtalkcloud.com,DIRECT"
+  - "IP-CIDR,100.100.100.200/32,REJECT,no-resolve"
+  - "GEOSITE,private,DIRECT"
+  - "GEOIP,private,DIRECT,no-resolve"
+  - "DOMAIN-SUFFIX,googleapis.cn,🚀 策略选择"
+  - "RULE-SET,ai-cn,🇨🇳 国内 AI"
+  - "RULE-SET,ai-global,🌍 国外 AI"
+  - "RULE-SET,github,🐙 GitHub"
+  - "RULE-SET,microsoft,Ⓜ️ 微软服务"
+  - "RULE-SET,apple-proxy,🚀 策略选择"
+  - "RULE-SET,apple,🍎 苹果服务"
+  - "RULE-SET,apple-cn,🍎 苹果服务"
+  - "RULE-SET,telegram,📲 Telegram"
+  - "RULE-SET,telegram-ip,📲 Telegram,no-resolve"
+  - "RULE-SET,weibo,🍟 新浪微博"
+  - "RULE-SET,tencent,🌐 全球直连"
+  - "RULE-SET,twitter,📄 Twitter"
+  - "RULE-SET,twitter-ip,📄 Twitter,no-resolve"
+  - "RULE-SET,games-cn,🌐 全球直连"
+  - "RULE-SET,steam-cn,🌐 全球直连"
+  - "RULE-SET,playstation,🎮 游戏平台"
+  - "RULE-SET,epic,🎮 游戏平台"
+  - "RULE-SET,sony,🎮 游戏平台"
+  - "RULE-SET,steam,🎮 游戏平台"
+  - "RULE-SET,nintendo,🎮 游戏平台"
+  - "RULE-SET,blizzard,🎮 游戏平台"
+  - "RULE-SET,spotify,🎻 Spotify"
+  - "RULE-SET,paypal,🪙 Paypal"
+  - "RULE-SET,facebook,👤 Facebook"
+  - "RULE-SET,facebook-ip,👤 Facebook,no-resolve"
+  - "RULE-SET,reddit,📖 Reddit"
+  - "RULE-SET,discord,🐦 Discord"
+  - "RULE-SET,youtube,📹 YouTube"
+  - "RULE-SET,netflix,🎥 Netflix"
+  - "RULE-SET,netflix-ip,🎥 Netflix,no-resolve"
+  - "RULE-SET,disney,🎬 Disney+"
+  - "RULE-SET,bilibili,📽 哔哩哔哩"
+  - "RULE-SET,china-media,🍔 国内媒体"
+  - "RULE-SET,proxy-media,🍿 国外媒体"
+  - "RULE-SET,twitch,🚀 策略选择"
+  - "RULE-SET,douyu,🌐 全球直连"
+  - "RULE-SET,google,🚀 策略选择"
+  - "RULE-SET,google-ip,🚀 策略选择,no-resolve"
+  - "RULE-SET,gfw,🚀 策略选择"
+  - "RULE-SET,proxy,🚀 策略选择"
+  - "GEOIP,CN,🌐 全球直连,no-resolve"
+  - "GEOSITE,cn,🌐 全球直连"
+  - "MATCH,🐟 漏网之鱼"

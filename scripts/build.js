@@ -18,8 +18,11 @@ const vm = require("vm");
 const ROOT = path.resolve(__dirname, "..");
 const OUTPUT = path.join(ROOT, "dist", "mihomo-config.js");
 const OUTPUT_MRS = path.join(ROOT, "dist", "mihomo-config-mrs.js");
+const OUTPUT_YAML = path.join(ROOT, "dist", "mihomo-config.yaml");
+const OUTPUT_MRS_YAML = path.join(ROOT, "dist", "mihomo-config-mrs.yaml");
+const LOCAL_YAML = path.join(ROOT, "config.local.yaml");
 const DIRECT_DOMAINS_FILE = path.join(ROOT, "config", "direct-domains.txt");
-const VERSION = "1.5.0";
+const VERSION = "1.6.0";
 
 // ---------- 基础参数 ----------
 const PRIVATE_CIDRS = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"];
@@ -44,6 +47,7 @@ const GEOX_URL = {
   mmdb: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@release/country.mmdb",
   geoip: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@release/geoip.dat",
   geosite: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@release/geosite.dat",
+  asn: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@release/GeoLite2-ASN.mmdb",
 };
 
 // Sniffer 跳过嗅探的域名（证书固定 / 特殊校验的服务；只放合法域名匹配表达式）
@@ -556,7 +560,7 @@ function main(config) {
     }
     var groups = [
       { name: D.G.strategy, type: "select", proxies: strategyOptions },
-      withProbe(buildAllNodesGroup({ name: D.G.auto })),
+      withProbe(buildAllNodesGroup({ name: D.G.auto, lazy: false })),
       buildAllNodesGroup({ name: D.G.manual, type: "select" })
     ];
 
@@ -604,14 +608,14 @@ function main(config) {
     };
     cfg["rule-providers"] = rp;
 
-    // ---------- 8. 规则：内网/private 直连 → NTP 直连 → 白名单 → 例外 → 分流 → 兜底 ----------
+    // ---------- 8. 规则：内网四段 → NTP 直连 → 置顶白名单/黑名单 → private 兜底 → 例外 → 分流 → 兜底 ----------
     var rules = [];
     D.privateCidrs.forEach(function (c) { rules.push("IP-CIDR," + c + ",DIRECT,no-resolve"); });
-    rules.push("GEOSITE,private,DIRECT");
-    rules.push("GEOIP,private,DIRECT,no-resolve");
     // 系统对时优先于业务分流：很多节点丢弃/限制 UDP 123，时间偏差会连带让 DoH 的 TLS 证书校验失败
     rules.push("AND,((DST-PORT,123),(NETWORK,udp)),DIRECT");
     D.directRules.forEach(function (r) { rules.push(r); });
+    rules.push("GEOSITE,private,DIRECT");
+    rules.push("GEOIP,private,DIRECT,no-resolve");
     // 修复 Google Play 下载/更新一直「等待中」：services.googleapis.cn 解析到境内 IP，需早于国内分流走代理
     rules.push("DOMAIN-SUFFIX,googleapis.cn," + D.G.strategy);
     D.rulesets.forEach(function (rs) {
@@ -646,12 +650,193 @@ function generate(variant = "classical") {
 // 覆盖内容：DNS(fake-ip) / Sniffer / 代理组 / rule-providers / rules
 // DNS：arc 缓存、respect-rules + nameserver-policy 防泄漏、fake-ip-filter 含 geosite:cn + 社区 rule-set:fakeip-filter
 // 分组顺序：策略选择 → 自动/手动 → 国内/国外 AI → 应用分流 → 漏网之鱼 → 区域节点组
-// 规则顺序：内网/private 直连 → NTP 直连 → 直连白名单 → googleapis.cn 例外 → ${ruleSourceDesc} → GEOIP,CN → GEOSITE,cn → 漏网之鱼
+// 规则顺序：内网四段 → NTP 直连 → 直连白名单（含拦截） → private 兜底 → googleapis.cn 例外 → ${ruleSourceDesc} → GEOIP,CN → GEOSITE,cn → 漏网之鱼
 // ============================================================
 
 var MIHOMO_KIT = ${JSON.stringify(data, null, 2)};
 `;
   return header + RUNTIME;
+}
+
+function yamlScalar(val) {
+  if (typeof val === "boolean" || typeof val === "number") return String(val);
+  const str = String(val);
+  // YAML 1.1 会把 true/false/yes/no/on/off 解析成布尔值，必须加引号避免类型漂移
+  if (/^(true|false|null|yes|no|on|off|y|n|~)$/i.test(str)) {
+    return JSON.stringify(str);
+  }
+  if (/^[A-Za-z][A-Za-z0-9._/-]*$/.test(str)) return str;
+  return JSON.stringify(str);
+}
+
+function yamlKey(key) {
+  return /^[A-Za-z0-9_-]+$/.test(key) ? key : JSON.stringify(key);
+}
+
+function toYamlLines(val, indent = 0) {
+  const pad = " ".repeat(indent);
+  const lines = [];
+  if (Array.isArray(val)) {
+    for (const item of val) {
+      if (item && typeof item === "object" && !Array.isArray(item)) {
+        const entries = Object.entries(item);
+        entries.forEach(([k, v], idx) => {
+          const prefix = idx === 0 ? `${pad}- ` : `${pad}  `;
+          if (Array.isArray(v)) {
+            lines.push(`${prefix}${yamlKey(k)}:`);
+            for (const sub of v) {
+              lines.push(`${pad}    - ${yamlScalar(sub)}`);
+            }
+          } else if (v && typeof v === "object") {
+            lines.push(`${prefix}${yamlKey(k)}:`);
+            lines.push(...toYamlLines(v, indent + 4));
+          } else {
+            lines.push(`${prefix}${yamlKey(k)}: ${yamlScalar(v)}`);
+          }
+        });
+      } else {
+        lines.push(`${pad}- ${yamlScalar(item)}`);
+      }
+    }
+    return lines;
+  }
+  if (val && typeof val === "object") {
+    for (const [k, v] of Object.entries(val)) {
+      if (Array.isArray(v)) {
+        lines.push(`${pad}${yamlKey(k)}:`);
+        lines.push(...toYamlLines(v, indent + 2));
+      } else if (v && typeof v === "object") {
+        lines.push(`${pad}${yamlKey(k)}:`);
+        lines.push(...toYamlLines(v, indent + 2));
+      } else {
+        lines.push(`${pad}${yamlKey(k)}: ${yamlScalar(v)}`);
+      }
+    }
+  }
+  return lines;
+}
+
+function buildYamlConfigObject(code) {
+  const sandbox = { console: { log() {}, error() {}, warn() {} } };
+  vm.createContext(sandbox);
+  vm.runInContext(code, sandbox);
+
+  const cfg = sandbox.main({
+    "proxy-providers": {
+      Sub: {
+        type: "http",
+        url: "https://example.com/sub",
+        path: "./providers/proxies/sub.yaml",
+        interval: 86400,
+      },
+    },
+  });
+
+  // 自动选择与手动选择改为 include-all: true，同时兼容内联 proxies 与任意名称的 proxy-providers；
+  // 统一将 name 与 type 排在每个代理组的首位，提升 YAML 可读性
+  const priorityKeys = ["name", "type", "include-all", "exclude-type", "filter", "exclude-filter", "empty-fallback", "proxies"];
+  cfg["proxy-groups"] = (cfg["proxy-groups"] || []).map((g) => {
+    if (Array.isArray(g.use)) {
+      delete g.use;
+      g["include-all"] = true;
+    }
+    const ordered = {};
+    for (const k of priorityKeys) {
+      if (k in g) ordered[k] = g[k];
+    }
+    for (const k of Object.keys(g)) {
+      if (!(k in ordered)) ordered[k] = g[k];
+    }
+    return ordered;
+  });
+  delete cfg["proxy-providers"];
+  return cfg;
+}
+
+function generateYaml(variant = "classical", code = generate(variant)) {
+  const data = buildData(variant);
+  const isMrs = variant === "mrs";
+  const variantLabel = isMrs ? " [MRS 全量二进制规则版]" : " [Classical 标准版]";
+  const ruleSourceDesc = isMrs
+    ? "MetaCubeX/meta-rules-dat 全量 .mrs 分流（domain + ipcidr no-resolve）"
+    : "yfamilys 分流（国内AI直连/国外AI代理）";
+  const cfg = buildYamlConfigObject(code);
+
+  const basicObj = {
+    "mixed-port": 7890,
+    "allow-lan": false,
+    mode: cfg.mode,
+    "log-level": cfg["log-level"],
+    "unified-delay": cfg["unified-delay"],
+    "tcp-concurrent": cfg["tcp-concurrent"],
+    "find-process-mode": cfg["find-process-mode"],
+    "keep-alive-idle": cfg["keep-alive-idle"],
+    "keep-alive-interval": cfg["keep-alive-interval"],
+    "geodata-mode": cfg["geodata-mode"],
+    "geodata-loader": cfg["geodata-loader"],
+    "geox-url": cfg["geox-url"],
+    "external-controller": "127.0.0.1:9090",
+    secret: "",
+    "external-ui": "./ui",
+    "external-ui-url": "https://github.com/Zephyruso/zashboard/releases/latest/download/dist.zip",
+    profile: cfg.profile,
+    tun: {
+      enable: true,
+      stack: "mixed",
+      "auto-route": true,
+      "auto-redirect": true,
+      "auto-detect-interface": true,
+      "dns-hijack": ["any:53", "tcp://any:53"],
+    },
+  };
+
+  const lines = [
+    "# ============================================================",
+    `# mihomo-config-kit v${data.version}${variantLabel} — Mihomo YAML 配置（ClashMac / Mihomo 系客户端）`,
+    "# 本文件由 scripts/build.js 自动生成，请勿手动编辑",
+    "#",
+    "# 使用方式：",
+    "#   1) 作为 YAML 覆写（Override / Mixin）：直接导入，所有分组已启用 include-all，自动接管订阅节点并剔除伪节点",
+    "#   2) 作为独立主配置：取消下方 proxy-providers 注释并填入你的订阅链接即可独立运行",
+    `# 规则顺序：内网四段 → NTP 直连 → 直连白名单（含拦截） → private 兜底 → googleapis.cn 例外 → ${ruleSourceDesc} → GEOIP,CN → GEOSITE,cn → 漏网之鱼`,
+    "# ============================================================",
+    "",
+    "# ---------- 1. 基础参数 ----------",
+    ...toYamlLines(basicObj),
+    "",
+    "# ---------- 2. DNS（fake-ip + 本地 hosts + 防 DNS 泄漏分流） ----------",
+    ...toYamlLines({ dns: cfg.dns }),
+    "",
+    "# ---------- 3. Sniffer（识别 IP 直连里的域名，内网网段豁免） ----------",
+    ...toYamlLines({ sniffer: cfg.sniffer }),
+    "",
+    "# ---------- 4. 订阅源模板（作为独立主配置时取消注释并替换订阅链接；作为 YAML 覆写时保持注释） ----------",
+    "# proxy-providers:",
+    "#   Sub:",
+    "#     type: http",
+    '#     url: "https://example.com/sub"',
+    "#     path: ./providers/proxies/sub.yaml",
+    "#     interval: 86400",
+    "#     health-check:",
+    "#       enable: true",
+    `#       url: ${JSON.stringify(data.probeUrl)}`,
+    "#       interval: 300",
+    "#       timeout: 5000",
+    "#       lazy: true",
+    "#       expected-status: 204",
+    "",
+    "# ---------- 5. 代理组（策略 → 自动/手动 → 应用分流 → 漏网之鱼 → 区域节点组） ----------",
+    ...toYamlLines({ "proxy-groups": cfg["proxy-groups"] }),
+    "",
+    "# ---------- 6. 规则源 ----------",
+    ...toYamlLines({ "rule-providers": cfg["rule-providers"] }),
+    "",
+    "# ---------- 7. 分流规则 ----------",
+    ...toYamlLines({ rules: cfg.rules }),
+    "",
+  ];
+
+  return lines.join("\n");
 }
 
 const BUILTIN_TARGETS = new Set(["DIRECT", "REJECT", "REJECT-DROP", "PASS", "COMPATIBLE"]);
@@ -755,7 +940,10 @@ function verify(code, variant = "classical") {
   }
   const missing = data.directRules.filter((r) => !rules.includes(r));
   if (missing.length) throw new Error(`规则：直连白名单未注入 -> ${missing.slice(0, 3).join(" | ")}`);
-  if (rules.indexOf(data.directRules[0]) !== PRIVATE_CIDRS.length + 3) throw new Error("规则：白名单未紧跟内网/private/NTP 规则置顶");
+  if (rules.indexOf(data.directRules[0]) !== PRIVATE_CIDRS.length + 1) throw new Error("规则：白名单未紧跟内网/NTP 规则置顶");
+  if (rules.indexOf("GEOIP,private,DIRECT,no-resolve") < rules.indexOf(data.directRules[data.directRules.length - 1])) {
+    throw new Error("规则：白名单/黑名单必须排在 GEOIP,private 之前以支持拦截特定 CGNAT 地址");
+  }
   if (!rules.includes("DOMAIN-SUFFIX,googleapis.cn,🚀 策略选择")) throw new Error("规则：googleapis.cn 修复规则缺失");
   if (rules.some((r) => r.includes("anti-ad"))) throw new Error("规则：不应再有 anti-AD 规则");
   if (!rules.includes("RULE-SET,ai-cn,🇨🇳 国内 AI")) throw new Error("规则：国内 AI 分组未注入");
@@ -879,10 +1067,61 @@ function verify(code, variant = "classical") {
   return { groups: groups.length, rules: rules.length, providers: Object.keys(rp).length };
 }
 
+function verifyYaml(yamlText, code, variant = "classical") {
+  const data = buildData(variant);
+  const cfg = buildYamlConfigObject(code);
+  const groups = cfg["proxy-groups"] || [];
+  const auto = groups.find((g) => g.name === "♻️ 自动选择");
+  const manual = groups.find((g) => g.name === "👐 手动选择");
+  if (!auto || auto["include-all"] !== true || auto.use) {
+    throw new Error("YAML：自动选择必须使用 include-all: true 且不含硬编码 use");
+  }
+  if (!manual || manual["include-all"] !== true || manual.use) {
+    throw new Error("YAML：手动选择必须使用 include-all: true 且不含硬编码 use");
+  }
+  const names = groups.map((g) => g.name);
+  if (new Set(names).size !== names.length) {
+    throw new Error("YAML：代理组名称重复");
+  }
+  if (groups.some((g) => Array.isArray(g.use))) {
+    throw new Error("YAML：覆写态不应残留 use（依赖订阅内任意命名的 proxy-providers 时会失效）");
+  }
+  const regionGroupNames = new Set(data.regions.map((r) => r.name));
+  const badRegions = groups.filter((g) => regionGroupNames.has(g.name) &&
+    (g["include-all"] !== true || !String(g.filter || "").startsWith("(?i)") || g["empty-fallback"] !== "REJECT"));
+  if (badRegions.length) {
+    throw new Error(`YAML：地区组缺少 include-all / filter / empty-fallback -> ${badRegions.map((g) => g.name).join(", ")}`);
+  }
+  // YAML 1.1 会把裸 off/yes/no 解析成布尔值，导致 find-process-mode 等枚举字段类型错误
+  if (yamlScalar("off") !== '"off"' || yamlScalar("no") !== '"no"') {
+    throw new Error("YAML：布尔歧义标量未加引号");
+  }
+  if (!yamlText.includes('find-process-mode: "off"')) {
+    throw new Error("YAML：find-process-mode 必须以字符串 off 输出");
+  }
+  if (!yamlText.includes("mixed-port: 7890") || !yamlText.includes('external-controller: "127.0.0.1:9090"') || !yamlText.includes("tun:")) {
+    throw new Error("YAML：缺少裸跑内核所需的 mixed-port / external-controller / tun 配置");
+  }
+  if (!yamlText.includes("# proxy-providers:") || !yamlText.includes("https://example.com/sub")) {
+    throw new Error("YAML：缺少注释的 proxy-providers 订阅模板");
+  }
+  if (!yamlText.includes("proxy-groups:") || !yamlText.includes("rule-providers:") || !yamlText.includes("rules:")) {
+    throw new Error("YAML：缺少核心段落 proxy-groups / rule-providers / rules");
+  }
+  const isMrs = variant === "mrs";
+  if (isMrs && !yamlText.includes("format: mrs")) {
+    throw new Error("YAML（MRS）：未包含 mrs 规则格式");
+  }
+  if (!isMrs && !yamlText.includes("behavior: classical")) {
+    throw new Error("YAML（Classical）：未包含 classical 规则格式");
+  }
+  return { groups: groups.length, rules: (cfg.rules || []).length, providers: Object.keys(cfg["rule-providers"] || {}).length };
+}
+
 function main() {
   const targets = [
-    { variant: "classical", output: OUTPUT, label: "Classical 标准版 (yfamilys)" },
-    { variant: "mrs", output: OUTPUT_MRS, label: "MRS 二进制版 (MetaCubeX)" },
+    { variant: "classical", output: OUTPUT, yamlOutput: OUTPUT_YAML, label: "Classical 标准版 (yfamilys)" },
+    { variant: "mrs", output: OUTPUT_MRS, yamlOutput: OUTPUT_MRS_YAML, label: "MRS 二进制版 (MetaCubeX)" },
   ];
 
   fs.mkdirSync(path.dirname(OUTPUT), { recursive: true });
@@ -893,8 +1132,28 @@ function main() {
     fs.writeFileSync(t.output, code, "utf8");
     console.log(`✓ 已生成 ${path.relative(ROOT, t.output)} [${t.label}]（${(code.length / 1024).toFixed(1)} KB）`);
     console.log(`  分组 ${stat.groups} 个 / 规则 ${stat.rules} 条 / 规则源 ${stat.providers} 个`);
+
+    const yamlText = generateYaml(t.variant, code);
+    const yamlStat = verifyYaml(yamlText, code, t.variant);
+    fs.writeFileSync(t.yamlOutput, yamlText, "utf8");
+    console.log(`✓ 已生成 ${path.relative(ROOT, t.yamlOutput)} [${t.label}]（${(yamlText.length / 1024).toFixed(1)} KB）`);
+    console.log(`  分组 ${yamlStat.groups} 个 / 规则 ${yamlStat.rules} 条 / 规则源 ${yamlStat.providers} 个`);
+
+    // 若本地存在未入库的 config.local.yaml（已配置私人订阅/本地 file 模式），构建 MRS 版时自动同步规则与参数
+    if (t.variant === "mrs" && fs.existsSync(LOCAL_YAML)) {
+      const oldLocal = fs.readFileSync(LOCAL_YAML, "utf8");
+      const match = oldLocal.match(/^proxy-providers:[\s\S]*?(?=\n# ---------- 5\. 代理组)/m);
+      if (match) {
+        const syncedLocal = yamlText.replace(
+          /# proxy-providers:[\s\S]*?(?=\n# ---------- 5\. 代理组)/,
+          match[0].trimEnd() + "\n"
+        );
+        fs.writeFileSync(LOCAL_YAML, syncedLocal, "utf8");
+        console.log(`✓ 已同步更新本地配置 ${path.relative(ROOT, LOCAL_YAML)}（保留本地 proxy-providers 设置）`);
+      }
+    }
   }
-  console.log("  自检通过：DNS / Sniffer / 分组顺序 / 区域匹配 / 伪节点剔除 / 规则引用 / provider 模式 / MRS 校验");
+  console.log("  自检通过：DNS / Sniffer / 分组顺序 / 区域匹配 / 伪节点剔除 / 规则引用 / provider 模式 / MRS 校验 / YAML 产物校验");
 }
 
 main();

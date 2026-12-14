@@ -1,0 +1,959 @@
+# ============================================================
+# mihomo-config-kit v1.6.0 [Classical 标准版] — Mihomo YAML 配置（ClashMac / Mihomo 系客户端）
+# 本文件由 scripts/build.js 自动生成，请勿手动编辑
+#
+# 使用方式：
+#   1) 作为 YAML 覆写（Override / Mixin）：直接导入，所有分组已启用 include-all，自动接管订阅节点并剔除伪节点
+#   2) 作为独立主配置：取消下方 proxy-providers 注释并填入你的订阅链接即可独立运行
+# 规则顺序：内网四段 → NTP 直连 → 直连白名单（含拦截） → private 兜底 → googleapis.cn 例外 → yfamilys 分流（国内AI直连/国外AI代理） → GEOIP,CN → GEOSITE,cn → 漏网之鱼
+# ============================================================
+
+# ---------- 1. 基础参数 ----------
+mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: warning
+unified-delay: true
+tcp-concurrent: true
+find-process-mode: "off"
+keep-alive-idle: 180
+keep-alive-interval: 30
+geodata-mode: false
+geodata-loader: memconservative
+geox-url:
+  mmdb: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@release/country.mmdb"
+  geoip: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@release/geoip.dat"
+  geosite: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@release/geosite.dat"
+  asn: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@release/GeoLite2-ASN.mmdb"
+external-controller: "127.0.0.1:9090"
+secret: ""
+external-ui: "./ui"
+external-ui-url: "https://github.com/Zephyruso/zashboard/releases/latest/download/dist.zip"
+profile:
+  store-selected: true
+  store-fake-ip: true
+tun:
+  enable: true
+  stack: mixed
+  auto-route: true
+  auto-redirect: true
+  auto-detect-interface: true
+  dns-hijack:
+    - "any:53"
+    - "tcp://any:53"
+
+# ---------- 2. DNS（fake-ip + 本地 hosts + 防 DNS 泄漏分流） ----------
+dns:
+  enable: true
+  listen: "127.0.0.1:1053"
+  ipv6: false
+  prefer-h3: false
+  enhanced-mode: fake-ip
+  fake-ip-range: "198.18.0.1/16"
+  fake-ip-filter-mode: blacklist
+  cache-algorithm: arc
+  use-system-hosts: true
+  respect-rules: true
+  default-nameserver:
+    - "223.5.5.5"
+    - "119.29.29.29"
+  proxy-server-nameserver:
+    - "https://223.5.5.5/dns-query"
+    - "https://doh.pub/dns-query"
+  direct-nameserver:
+    - "https://223.5.5.5/dns-query"
+    - "https://doh.pub/dns-query"
+  nameserver:
+    - "https://1.1.1.1/dns-query"
+    - "https://8.8.8.8/dns-query"
+    - "https://dns.google/dns-query"
+  nameserver-policy:
+    "geosite:cn,private":
+      - "https://223.5.5.5/dns-query"
+      - "https://doh.pub/dns-query"
+  fake-ip-filter:
+    - "*.lan"
+    - "*.local"
+    - "+.in-addr.arpa"
+    - localhost.ptlogin2.qq.com
+    - "+.ntp.org"
+    - time.windows.com
+    - time.apple.com
+    - "+.stun.*"
+    - "+.stun.*.*"
+    - "+.stun.*.*.*"
+    - "+.stun.*.*.*.*"
+    - "+.srv.nintendo.net"
+    - "+.stun.playstation.net"
+    - "+.msftconnecttest.com"
+    - "+.msftncsi.com"
+    - msftconnecttest.com
+    - "xbox.*.microsoft.com"
+    - "*.battlenet.com.cn"
+    - "*.battlenet.com"
+    - "*.blzstatic.cn"
+    - "+.market.xiaomi.com"
+    - "geosite:private"
+    - "geosite:cn"
+    - "rule-set:fakeip-filter"
+
+# ---------- 3. Sniffer（识别 IP 直连里的域名，内网网段豁免） ----------
+sniffer:
+  enable: true
+  force-dns-mapping: false
+  parse-pure-ip: true
+  override-destination: false
+  sniff:
+    HTTP:
+      ports:
+        - 80
+        - "8080-8880"
+    TLS:
+      ports:
+        - 443
+        - 8443
+    QUIC:
+      ports:
+        - 443
+        - 8443
+  skip-dst-address:
+    - "127.0.0.0/8"
+    - "10.0.0.0/8"
+    - "172.16.0.0/12"
+    - "192.168.0.0/16"
+  skip-domain:
+    - "+.apple.com"
+    - "+.openai.com"
+    - "+.oaistatic.com"
+    - "+.oaiusercontent.com"
+    - "+.chatgpt.com"
+
+# ---------- 4. 订阅源模板（作为独立主配置时取消注释并替换订阅链接；作为 YAML 覆写时保持注释） ----------
+# proxy-providers:
+#   Sub:
+#     type: http
+#     url: "https://example.com/sub"
+#     path: ./providers/proxies/sub.yaml
+#     interval: 86400
+#     health-check:
+#       enable: true
+#       url: "https://www.gstatic.com/generate_204"
+#       interval: 300
+#       timeout: 5000
+#       lazy: true
+#       expected-status: 204
+
+# ---------- 5. 代理组（策略 → 自动/手动 → 应用分流 → 漏网之鱼 → 区域节点组） ----------
+proxy-groups:
+  - name: "🚀 策略选择"
+    type: select
+    proxies:
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "♻️ 自动选择"
+    type: url-test
+    include-all: true
+    exclude-type: "direct|reject"
+    exclude-filter: "(?i)((剩余|官网|套餐|流量|到期|过期|更新|刷新|订阅|群|网址|客服|欢迎|加入|Expire|Traffic|Reset|重置|距离下次|已用|(^|[^A-Za-z0-9])(\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+\\s*Days?)([^A-Za-z0-9]|$)))"
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 30
+    timeout: 5000
+    lazy: false
+    max-failed-times: 5
+    expected-status: 204
+  - name: "👐 手动选择"
+    type: select
+    include-all: true
+    exclude-type: "direct|reject"
+    exclude-filter: "(?i)((剩余|官网|套餐|流量|到期|过期|更新|刷新|订阅|群|网址|客服|欢迎|加入|Expire|Traffic|Reset|重置|距离下次|已用|(^|[^A-Za-z0-9])(\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+\\s*Days?)([^A-Za-z0-9]|$)))"
+  - name: "🇨🇳 国内 AI"
+    type: select
+    proxies:
+      - DIRECT
+      - "🚀 策略选择"
+  - name: "🌍 国外 AI"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "📲 Telegram"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "📹 YouTube"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "🎥 Netflix"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "🎬 Disney+"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "🎻 Spotify"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "📄 Twitter"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "👤 Facebook"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "📖 Reddit"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "🐦 Discord"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "🪙 Paypal"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "🎮 游戏平台"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "🍿 国外媒体"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "🐙 GitHub"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - "♻️ 自动选择"
+      - "👐 手动选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇰🇷 韩国节点"
+      - "🇺🇸 美国节点"
+      - "🇬🇧 英国节点"
+      - "🇩🇪 德国节点"
+      - "🇷🇺 俄罗斯节点"
+      - "🇨🇦 加拿大节点"
+      - "🇮🇳 印度节点"
+      - DIRECT
+  - name: "Ⓜ️ 微软服务"
+    type: select
+    proxies:
+      - DIRECT
+      - "🚀 策略选择"
+  - name: "🍎 苹果服务"
+    type: select
+    proxies:
+      - DIRECT
+      - "🚀 策略选择"
+  - name: "📽 哔哩哔哩"
+    type: select
+    proxies:
+      - DIRECT
+      - "🚀 策略选择"
+      - "🇭🇰 香港节点"
+      - "🇨🇳 台湾节点"
+  - name: "🍔 国内媒体"
+    type: select
+    proxies:
+      - DIRECT
+      - "🚀 策略选择"
+  - name: "🍟 新浪微博"
+    type: select
+    proxies:
+      - DIRECT
+      - "🚀 策略选择"
+  - name: "🌐 全球直连"
+    type: select
+    proxies:
+      - DIRECT
+      - "🚀 策略选择"
+  - name: "🐟 漏网之鱼"
+    type: select
+    proxies:
+      - "🚀 策略选择"
+      - DIRECT
+  - name: "🇭🇰 香港节点"
+    type: url-test
+    include-all: true
+    exclude-type: "direct|reject"
+    filter: "(?i)(港|hk|hong ?kong)"
+    exclude-filter: "(?i)((剩余|官网|套餐|流量|到期|过期|更新|刷新|订阅|群|网址|客服|欢迎|加入|Expire|Traffic|Reset|重置|距离下次|已用|(^|[^A-Za-z0-9])(\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+\\s*Days?)([^A-Za-z0-9]|$))|美|us|台|tw|日|jp|新加坡|sg|韩|kr)"
+    empty-fallback: REJECT
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 30
+    timeout: 5000
+    lazy: true
+    max-failed-times: 5
+    expected-status: 204
+  - name: "🇨🇳 台湾节点"
+    type: url-test
+    include-all: true
+    exclude-type: "direct|reject"
+    filter: "(?i)(台|tw|taiwan)"
+    exclude-filter: "(?i)((剩余|官网|套餐|流量|到期|过期|更新|刷新|订阅|群|网址|客服|欢迎|加入|Expire|Traffic|Reset|重置|距离下次|已用|(^|[^A-Za-z0-9])(\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+\\s*Days?)([^A-Za-z0-9]|$)))"
+    empty-fallback: REJECT
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 30
+    timeout: 5000
+    lazy: true
+    max-failed-times: 5
+    expected-status: 204
+  - name: "🇯🇵 日本节点"
+    type: url-test
+    include-all: true
+    exclude-type: "direct|reject"
+    filter: "(?i)(日|jp|japan|东京|大阪|tokyo|osaka)"
+    exclude-filter: "(?i)((剩余|官网|套餐|流量|到期|过期|更新|刷新|订阅|群|网址|客服|欢迎|加入|Expire|Traffic|Reset|重置|距离下次|已用|(^|[^A-Za-z0-9])(\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+\\s*Days?)([^A-Za-z0-9]|$)))"
+    empty-fallback: REJECT
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 30
+    timeout: 5000
+    lazy: true
+    max-failed-times: 5
+    expected-status: 204
+  - name: "🇸🇬 新加坡节点"
+    type: url-test
+    include-all: true
+    exclude-type: "direct|reject"
+    filter: "(?i)(新加坡|狮城|sg|singapore)"
+    exclude-filter: "(?i)((剩余|官网|套餐|流量|到期|过期|更新|刷新|订阅|群|网址|客服|欢迎|加入|Expire|Traffic|Reset|重置|距离下次|已用|(^|[^A-Za-z0-9])(\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+\\s*Days?)([^A-Za-z0-9]|$)))"
+    empty-fallback: REJECT
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 30
+    timeout: 5000
+    lazy: true
+    max-failed-times: 5
+    expected-status: 204
+  - name: "🇰🇷 韩国节点"
+    type: url-test
+    include-all: true
+    exclude-type: "direct|reject"
+    filter: "(?i)(韩|kr|korea|首尔|seoul)"
+    exclude-filter: "(?i)((剩余|官网|套餐|流量|到期|过期|更新|刷新|订阅|群|网址|客服|欢迎|加入|Expire|Traffic|Reset|重置|距离下次|已用|(^|[^A-Za-z0-9])(\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+\\s*Days?)([^A-Za-z0-9]|$)))"
+    empty-fallback: REJECT
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 30
+    timeout: 5000
+    lazy: true
+    max-failed-times: 5
+    expected-status: 204
+  - name: "🇺🇸 美国节点"
+    type: url-test
+    include-all: true
+    exclude-type: "direct|reject"
+    filter: "(?i)(美|us|united ?states|america|洛杉矶|圣何塞|西雅图|凤凰城|los ?angeles|seattle|san ?jose)"
+    exclude-filter: "(?i)((剩余|官网|套餐|流量|到期|过期|更新|刷新|订阅|群|网址|客服|欢迎|加入|Expire|Traffic|Reset|重置|距离下次|已用|(^|[^A-Za-z0-9])(\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+\\s*Days?)([^A-Za-z0-9]|$))|俄罗斯|russia|新加坡|singapore|韩国|korea|台湾|taiwan|香港|hong ?kong|日本|japan|australia|austria|澳大利亚|奥地利)"
+    empty-fallback: REJECT
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 30
+    timeout: 5000
+    lazy: true
+    max-failed-times: 5
+    expected-status: 204
+  - name: "🇬🇧 英国节点"
+    type: url-test
+    include-all: true
+    exclude-type: "direct|reject"
+    filter: "(?i)(英|uk|伦敦|london|manchester|曼彻斯特)"
+    exclude-filter: "(?i)((剩余|官网|套餐|流量|到期|过期|更新|刷新|订阅|群|网址|客服|欢迎|加入|Expire|Traffic|Reset|重置|距离下次|已用|(^|[^A-Za-z0-9])(\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+\\s*Days?)([^A-Za-z0-9]|$))|乌克兰|ukraine|日本|japan|fukuoka|福冈)"
+    empty-fallback: REJECT
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 30
+    timeout: 5000
+    lazy: true
+    max-failed-times: 5
+    expected-status: 204
+  - name: "🇩🇪 德国节点"
+    type: url-test
+    include-all: true
+    exclude-type: "direct|reject"
+    filter: "(?i)(德|germany|柏林|慕尼黑|法兰克福|frankfurt)"
+    exclude-filter: "(?i)((剩余|官网|套餐|流量|到期|过期|更新|刷新|订阅|群|网址|客服|欢迎|加入|Expire|Traffic|Reset|重置|距离下次|已用|(^|[^A-Za-z0-9])(\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+\\s*Days?)([^A-Za-z0-9]|$))|印度|india|德里|马德里|阿德莱德)"
+    empty-fallback: REJECT
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 30
+    timeout: 5000
+    lazy: true
+    max-failed-times: 5
+    expected-status: 204
+  - name: "🇷🇺 俄罗斯节点"
+    type: url-test
+    include-all: true
+    exclude-type: "direct|reject"
+    filter: "(?i)(俄|russia|莫斯科|moscow|圣彼得堡)"
+    exclude-filter: "(?i)((剩余|官网|套餐|流量|到期|过期|更新|刷新|订阅|群|网址|客服|欢迎|加入|Expire|Traffic|Reset|重置|距离下次|已用|(^|[^A-Za-z0-9])(\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+\\s*Days?)([^A-Za-z0-9]|$)))"
+    empty-fallback: REJECT
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 30
+    timeout: 5000
+    lazy: true
+    max-failed-times: 5
+    expected-status: 204
+  - name: "🇨🇦 加拿大节点"
+    type: url-test
+    include-all: true
+    exclude-type: "direct|reject"
+    filter: "(?i)(加拿大|canada|多伦多|温哥华|toronto|vancouver)"
+    exclude-filter: "(?i)((剩余|官网|套餐|流量|到期|过期|更新|刷新|订阅|群|网址|客服|欢迎|加入|Expire|Traffic|Reset|重置|距离下次|已用|(^|[^A-Za-z0-9])(\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+\\s*Days?)([^A-Za-z0-9]|$)))"
+    empty-fallback: REJECT
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 30
+    timeout: 5000
+    lazy: true
+    max-failed-times: 5
+    expected-status: 204
+  - name: "🇮🇳 印度节点"
+    type: url-test
+    include-all: true
+    exclude-type: "direct|reject"
+    filter: "(?i)(印度|india|孟买|mumbai|新德里|delhi)"
+    exclude-filter: "(?i)((剩余|官网|套餐|流量|到期|过期|更新|刷新|订阅|群|网址|客服|欢迎|加入|Expire|Traffic|Reset|重置|距离下次|已用|(^|[^A-Za-z0-9])(\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+\\s*Days?)([^A-Za-z0-9]|$)))"
+    empty-fallback: REJECT
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 30
+    timeout: 5000
+    lazy: true
+    max-failed-times: 5
+    expected-status: 204
+
+# ---------- 6. 规则源 ----------
+rule-providers:
+  ai-cn:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/ai-cn.rule"
+    path: "./providers/rules/ai-cn.yaml"
+    interval: 86400
+  ai-global:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/ai-global.rule"
+    path: "./providers/rules/ai-global.yaml"
+    interval: 86400
+  GitHub:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/GitHub.rule"
+    path: "./providers/rules/GitHub.yaml"
+    interval: 86400
+  Microsoft:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/Microsoft.rule"
+    path: "./providers/rules/Microsoft.yaml"
+    interval: 86400
+  AppleProxy:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/AppleProxy.rule"
+    path: "./providers/rules/AppleProxy.yaml"
+    interval: 86400
+  Apple:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/Apple.rule"
+    path: "./providers/rules/Apple.yaml"
+    interval: 86400
+  AppStore:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/AppStore.rule"
+    path: "./providers/rules/AppStore.yaml"
+    interval: 86400
+  Telegram:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/Telegram.rule"
+    path: "./providers/rules/Telegram.yaml"
+    interval: 86400
+  Weibo:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/Weibo.rule"
+    path: "./providers/rules/Weibo.yaml"
+    interval: 86400
+  WeChat:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/WeChat.rule"
+    path: "./providers/rules/WeChat.yaml"
+    interval: 86400
+  Twitter:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/Twitter.rule"
+    path: "./providers/rules/Twitter.yaml"
+    interval: 86400
+  PlayStation:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/PlayStation.rule"
+    path: "./providers/rules/PlayStation.yaml"
+    interval: 86400
+  Epic:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/Epic.rule"
+    path: "./providers/rules/Epic.yaml"
+    interval: 86400
+  Sony:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/Sony.rule"
+    path: "./providers/rules/Sony.yaml"
+    interval: 86400
+  Steam:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/Steam.rule"
+    path: "./providers/rules/Steam.yaml"
+    interval: 86400
+  Nintendo:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/Nintendo.rule"
+    path: "./providers/rules/Nintendo.yaml"
+    interval: 86400
+  WanMeiShiJie:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/WanMeiShiJie.rule"
+    path: "./providers/rules/WanMeiShiJie.yaml"
+    interval: 86400
+  Blizzard:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/Blizzard.rule"
+    path: "./providers/rules/Blizzard.yaml"
+    interval: 86400
+  Spotify:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/Spotify.rule"
+    path: "./providers/rules/Spotify.yaml"
+    interval: 86400
+  PayPal:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/PayPal.rule"
+    path: "./providers/rules/PayPal.yaml"
+    interval: 86400
+  Facebook:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/Facebook.rule"
+    path: "./providers/rules/Facebook.yaml"
+    interval: 86400
+  Reddit:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/Reddit.rule"
+    path: "./providers/rules/Reddit.yaml"
+    interval: 86400
+  Discord:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/Discord.rule"
+    path: "./providers/rules/Discord.yaml"
+    interval: 86400
+  YouTube:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/YouTube.rule"
+    path: "./providers/rules/YouTube.yaml"
+    interval: 86400
+  YouTubeMusic:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/YouTubeMusic.rule"
+    path: "./providers/rules/YouTubeMusic.yaml"
+    interval: 86400
+  Netflix:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/Netflix.rule"
+    path: "./providers/rules/Netflix.yaml"
+    interval: 86400
+  Disney:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/Disney.rule"
+    path: "./providers/rules/Disney.yaml"
+    interval: 86400
+  BiliBili:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/BiliBili.rule"
+    path: "./providers/rules/BiliBili.yaml"
+    interval: 86400
+  ChinaMedia:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/ChinaMedia.rule"
+    path: "./providers/rules/ChinaMedia.yaml"
+    interval: 86400
+  ProxyMedia:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/ProxyMedia.rule"
+    path: "./providers/rules/ProxyMedia.yaml"
+    interval: 86400
+  Twitch:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/Twitch.rule"
+    path: "./providers/rules/Twitch.yaml"
+    interval: 86400
+  Douyu:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/Douyu.rule"
+    path: "./providers/rules/Douyu.yaml"
+    interval: 86400
+  Google:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/Google.rule"
+    path: "./providers/rules/Google.yaml"
+    interval: 86400
+  Proxy:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/Proxy.rule"
+    path: "./providers/rules/Proxy.yaml"
+    interval: 86400
+  ASN-CN:
+    type: http
+    behavior: classical
+    format: yaml
+    url: "https://yfamilys.com/rule/ASN-CN.rule"
+    path: "./providers/rules/ASN-CN.yaml"
+    interval: 86400
+  fakeip-filter:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdmirror.com/gh/wwqgtxx/clash-rules@release/fakeip-filter.mrs"
+    path: "./providers/rules/fakeip-filter.mrs"
+    interval: 86400
+
+# ---------- 7. 分流规则 ----------
+rules:
+  - "IP-CIDR,127.0.0.0/8,DIRECT,no-resolve"
+  - "IP-CIDR,10.0.0.0/8,DIRECT,no-resolve"
+  - "IP-CIDR,172.16.0.0/12,DIRECT,no-resolve"
+  - "IP-CIDR,192.168.0.0/16,DIRECT,no-resolve"
+  - "AND,((DST-PORT,123),(NETWORK,udp)),DIRECT"
+  - "DOMAIN-SUFFIX,doubao.com,DIRECT"
+  - "DOMAIN-SUFFIX,doubaocdn.com,DIRECT"
+  - "DOMAIN-SUFFIX,banksteel.com,DIRECT"
+  - "DOMAIN-SUFFIX,banksteeltech.com,DIRECT"
+  - "DOMAIN-SUFFIX,byteimg.com,DIRECT"
+  - "DOMAIN-SUFFIX,bytescm.com,DIRECT"
+  - "DOMAIN-SUFFIX,bytegoofy.com,DIRECT"
+  - "DOMAIN-SUFFIX,bytednsdoc.com,DIRECT"
+  - "DOMAIN-SUFFIX,bytecdntp.com,DIRECT"
+  - "DOMAIN-SUFFIX,bytetos.com,DIRECT"
+  - "DOMAIN-SUFFIX,douyinpic.com,DIRECT"
+  - "DOMAIN-SUFFIX,douyinstatic.com,DIRECT"
+  - "DOMAIN-SUFFIX,volccdn.com,DIRECT"
+  - "DOMAIN-SUFFIX,volces.com,DIRECT"
+  - "DOMAIN-SUFFIX,volcengine.com,DIRECT"
+  - "DOMAIN-SUFFIX,snssdk.com,DIRECT"
+  - "DOMAIN-SUFFIX,pstatp.com,DIRECT"
+  - "DOMAIN-SUFFIX,zijieapi.com,DIRECT"
+  - "DOMAIN-SUFFIX,ibytedapm.com,DIRECT"
+  - "DOMAIN-SUFFIX,bytedance.com,DIRECT"
+  - "DOMAIN-SUFFIX,bytedance.net,DIRECT"
+  - "DOMAIN-SUFFIX,ctobsnssdk.com,DIRECT"
+  - "DOMAIN-SUFFIX,dingtalk.com,DIRECT"
+  - "DOMAIN-SUFFIX,dingtalkapps.com,DIRECT"
+  - "DOMAIN-SUFFIX,dingtalkcloud.com,DIRECT"
+  - "IP-CIDR,100.100.100.200/32,REJECT,no-resolve"
+  - "GEOSITE,private,DIRECT"
+  - "GEOIP,private,DIRECT,no-resolve"
+  - "DOMAIN-SUFFIX,googleapis.cn,🚀 策略选择"
+  - "RULE-SET,ai-cn,🇨🇳 国内 AI"
+  - "RULE-SET,ai-global,🌍 国外 AI"
+  - "RULE-SET,GitHub,🐙 GitHub"
+  - "RULE-SET,Microsoft,Ⓜ️ 微软服务"
+  - "RULE-SET,AppleProxy,🚀 策略选择"
+  - "RULE-SET,Apple,🍎 苹果服务"
+  - "RULE-SET,AppStore,🍎 苹果服务"
+  - "RULE-SET,Telegram,📲 Telegram"
+  - "RULE-SET,Weibo,🍟 新浪微博"
+  - "RULE-SET,WeChat,🌐 全球直连"
+  - "RULE-SET,Twitter,📄 Twitter"
+  - "RULE-SET,PlayStation,🎮 游戏平台"
+  - "RULE-SET,Epic,🎮 游戏平台"
+  - "RULE-SET,Sony,🎮 游戏平台"
+  - "RULE-SET,Steam,🎮 游戏平台"
+  - "RULE-SET,Nintendo,🎮 游戏平台"
+  - "RULE-SET,WanMeiShiJie,🎮 游戏平台"
+  - "RULE-SET,Blizzard,🎮 游戏平台"
+  - "RULE-SET,Spotify,🎻 Spotify"
+  - "RULE-SET,PayPal,🪙 Paypal"
+  - "RULE-SET,Facebook,👤 Facebook"
+  - "RULE-SET,Reddit,📖 Reddit"
+  - "RULE-SET,Discord,🐦 Discord"
+  - "RULE-SET,YouTube,📹 YouTube"
+  - "RULE-SET,YouTubeMusic,📹 YouTube"
+  - "RULE-SET,Netflix,🎥 Netflix"
+  - "RULE-SET,Disney,🎬 Disney+"
+  - "RULE-SET,BiliBili,📽 哔哩哔哩"
+  - "RULE-SET,ChinaMedia,🍔 国内媒体"
+  - "RULE-SET,ProxyMedia,🍿 国外媒体"
+  - "RULE-SET,Twitch,🚀 策略选择"
+  - "RULE-SET,Douyu,🌐 全球直连"
+  - "RULE-SET,Google,🚀 策略选择"
+  - "RULE-SET,Proxy,🚀 策略选择"
+  - "RULE-SET,ASN-CN,🌐 全球直连"
+  - "GEOIP,CN,🌐 全球直连,no-resolve"
+  - "GEOSITE,cn,🌐 全球直连"
+  - "MATCH,🐟 漏网之鱼"

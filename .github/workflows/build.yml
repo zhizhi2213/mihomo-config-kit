@@ -16,6 +16,11 @@ on:
 permissions:
   contents: write
 
+# 定时任务与 push 可能同时触发；串行化避免两个 job 同时回提交 dist/ 互相冲突
+concurrency:
+  group: build-dist
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
