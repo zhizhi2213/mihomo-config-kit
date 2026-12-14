@@ -198,6 +198,10 @@ var MIHOMO_KIT = {
       "style": "proxy"
     },
     {
+      "name": "🐙 GitHub",
+      "style": "proxy"
+    },
+    {
       "name": "Ⓜ️ 微软服务",
       "style": "direct"
     },
@@ -234,6 +238,10 @@ var MIHOMO_KIT = {
     {
       "key": "ai-global",
       "target": "🌍 国外 AI"
+    },
+    {
+      "key": "GitHub",
+      "target": "🐙 GitHub"
     },
     {
       "key": "Microsoft",

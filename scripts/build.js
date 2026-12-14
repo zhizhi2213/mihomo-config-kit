@@ -106,6 +106,7 @@ const G = {
   paypal: "🪙 Paypal",
   game: "🎮 游戏平台",
   foreignMedia: "🍿 国外媒体",
+  github: "🐙 GitHub",
   microsoft: "Ⓜ️ 微软服务",
   apple: "🍎 苹果服务",
   bilibili: "📽 哔哩哔哩",
@@ -152,6 +153,7 @@ const APP_GROUPS = [
   { name: G.paypal, style: "proxy" },
   { name: G.game, style: "proxy" },
   { name: G.foreignMedia, style: "proxy" },
+  { name: G.github, style: "proxy" },
   { name: G.microsoft, style: "direct" },
   { name: G.apple, style: "direct" },
   { name: G.bilibili, style: "bilibili" },
@@ -172,6 +174,7 @@ const RULE_BASE = "https://yfamilys.com/rule";
 const RULESETS = [
   ["ai-cn", G.aiCn],
   ["ai-global", G.ai],
+  ["GitHub", G.github],
   ["Microsoft", G.microsoft],
   ["AppleProxy", G.strategy],
   ["Apple", G.apple],
@@ -214,6 +217,8 @@ const MRS_RULESETS = [
   // AI 分流（官方原生区分国内外 AI）
   { key: "ai-cn", behavior: "domain", path: "geosite/category-ai-cn.mrs", target: G.aiCn },
   { key: "ai-global", behavior: "domain", path: "geosite/category-ai-!cn.mrs", target: G.ai },
+  // GitHub 必须先于 Microsoft：geosite:microsoft 覆盖 GitHub 域名
+  { key: "github", behavior: "domain", path: "geosite/github.mrs", target: G.github },
   // 微软 / 苹果（Apple Intelligence 优先走代理，其余走各自应用组）
   { key: "microsoft", behavior: "domain", path: "geosite/microsoft.mrs", target: G.microsoft },
   { key: "apple-proxy", behavior: "domain", path: "geosite/apple-intelligence.mrs", target: G.strategy },

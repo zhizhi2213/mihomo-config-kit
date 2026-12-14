@@ -198,6 +198,10 @@ var MIHOMO_KIT = {
       "style": "proxy"
     },
     {
+      "name": "🐙 GitHub",
+      "style": "proxy"
+    },
+    {
       "name": "Ⓜ️ 微软服务",
       "style": "direct"
     },
@@ -238,6 +242,12 @@ var MIHOMO_KIT = {
       "behavior": "domain",
       "path": "geosite/category-ai-!cn.mrs",
       "target": "🌍 国外 AI"
+    },
+    {
+      "key": "github",
+      "behavior": "domain",
+      "path": "geosite/github.mrs",
+      "target": "🐙 GitHub"
     },
     {
       "key": "microsoft",
