@@ -104,7 +104,7 @@
 ```text
 1  内网直连       IP-CIDR 4 段（no-resolve） → DIRECT
 2  系统对时直连   AND,((DST-PORT,123),(NETWORK,udp)) → DIRECT（早于所有 RULE-SET）
-3  白名单 / 拦截  config/direct-domains.txt（置顶；含 100.100.100.200/32 REJECT）
+3  本地直连域名   EXTRA_DIRECT_DOMAINS（如 banksteel.com / banksteeltech.com） → DIRECT
 4  私网兜底       GEOSITE,private + GEOIP,private,no-resolve → DIRECT
 5  代理例外       DOMAIN-SUFFIX,googleapis.cn → 🚀 策略选择
 6  应用分流       Classical 35 组 / MRS 40 组 RULE-SET（IP 规则均带 no-resolve）
@@ -112,7 +112,7 @@
 8  最终兜底       MATCH → 🐟 漏网之鱼
 ```
 
-规则先匹配先生效。需要强制直连的域名放入第 3 层白名单；需要强制代理且不被国内兜底捞回的域名，需要插到 `GEOSITE,cn` 之前（`googleapis.cn` 即为此例）。
+规则先匹配先生效。需要走本地 hosts 或强制直连的域名，优先加入 `scripts/build.js` 的 `EXTRA_DIRECT_DOMAINS`；其他特殊规则可在规则生成段加入 `DOMAIN-SUFFIX,<域名>,DIRECT`（需早于相关 `RULE-SET`）。需要强制代理且不被国内兜底捞回的域名，需插到 `GEOSITE,cn` 之前（`googleapis.cn` 即为此例）。
 
 ---
 
@@ -130,14 +130,11 @@ MRS 版中 `GitHub` 规则置于 `Microsoft` 之前，避免 GitHub 域名被微
 
 ## 本地维护
 
-日常只需维护两处：
+日常只需维护一处：
 
-1. **直连白名单** [`config/direct-domains.txt`](./config/direct-domains.txt)
-   - 每行一个域名，自动补全为 `DOMAIN-SUFFIX,<域名>,DIRECT`
-   - 也可以写完整规则行，如 `IP-CIDR,100.100.100.200/32,REJECT,no-resolve`
-   - `#` 开头为注释
-2. **规则与分组配置** [`scripts/build.js`](./scripts/build.js) 顶部数据区
-   - `G`、`REGION_GROUPS`、`APP_GROUPS`、`RULESETS`、`MRS_RULESETS`、`FAKE_IP_FILTER` 等
+**规则与分组配置** [`scripts/build.js`](./scripts/build.js) 顶部数据区
+
+- `G`、`REGION_GROUPS`、`APP_GROUPS`、`RULESETS`、`MRS_RULESETS`、`FAKE_IP_FILTER`、`EXTRA_DIRECT_DOMAINS` 等
 
 修改后执行构建与自检（Node.js ≥ 18）：
 
@@ -157,7 +154,7 @@ mihomo -t -d <包含 GEOIP.metadb 的目录> -f dist/mihomo-config-mrs.yaml
 
 [`.github/workflows/build.yml`](./.github/workflows/build.yml) 会在以下情况执行 `node scripts/build.js` 并回提交 `dist/` 全部产物：
 
-- 推送到 `main`，且改动涉及 `scripts/**`、`config/**` 或工作流文件
+- 推送到 `main`，且改动涉及 `scripts/**` 或工作流文件
 - 每周一北京时间 04:00 定时重建
 - 在 Actions 页面手动触发
 
@@ -168,7 +165,6 @@ mihomo -t -d <包含 GEOIP.metadb 的目录> -f dist/mihomo-config-mrs.yaml
 ## 目录结构
 
 ```text
-config/direct-domains.txt       置顶直连白名单
 scripts/build.js                构建脚本（配置数据 + 运行时模板 + YAML 生成器 + 沙箱自检）
 dist/mihomo-config.js           Classical 标准版 JS 覆写脚本（勿手改）
 dist/mihomo-config-mrs.js       MRS 全量二进制版 JS 覆写脚本（勿手改）
@@ -182,7 +178,7 @@ docs/AI-HANDOFF.md              AI / 维护者交接指南（操作流程、硬�
 
 ## 设计说明
 
-- **为什么保留置顶白名单**：yfamilys 的 `ai-global.rule` 含字节系、钉钉等国内 CDN 域名，若不加白名单会被判入「🌍 国外 AI」走代理，导致图片 / 静态资源加载失败。
+- **为什么移除置顶白名单**：v1.7.0 起不再维护整份白名单。上游 `geosite:cn` / `ai-cn` 已覆盖绝大多数国内域名，未覆盖的少数域名会落到 `🐟 漏网之鱼`；确实需要本地直连的域名，单独加入 `EXTRA_DIRECT_DOMAINS`（当前为 `banksteel.com` / `banksteeltech.com`）。
 - **为什么不做去广告**：anti-AD 的 payload 为 `+.域名` 的 domain 格式，用 `classical` 加载会逐条报错且大面积失效。如需去广告，建议单独接入 `behavior: domain` 的规则源。
 
 ---

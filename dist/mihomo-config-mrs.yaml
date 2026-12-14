@@ -1,11 +1,11 @@
 # ============================================================
-# mihomo-config-kit v1.6.0 [MRS 全量二进制规则版] — Mihomo YAML 配置（ClashMac / Mihomo 系客户端）
+# mihomo-config-kit v1.7.0 [MRS 全量二进制规则版] — Mihomo YAML 配置（ClashMac / Mihomo 系客户端）
 # 本文件由 scripts/build.js 自动生成，请勿手动编辑
 #
 # 使用方式：
 #   1) 作为 YAML 覆写（Override / Mixin）：直接导入，所有分组已启用 include-all，自动接管订阅节点并剔除伪节点
 #   2) 作为独立主配置：取消下方 proxy-providers 注释并填入你的订阅链接即可独立运行
-# 规则顺序：内网四段 → NTP 直连 → 直连白名单（含拦截） → private 兜底 → googleapis.cn 例外 → MetaCubeX/meta-rules-dat 全量 .mrs 分流（domain + ipcidr no-resolve） → GEOIP,CN → GEOSITE,cn → 漏网之鱼
+# 规则顺序：内网四段 → NTP 直连 → 本地直连域名 → private 兜底 → googleapis.cn 例外 → MetaCubeX/meta-rules-dat 全量 .mrs 分流（domain + ipcidr no-resolve） → GEOIP,CN → GEOSITE,cn → 漏网之鱼
 # ============================================================
 
 # ---------- 1. 基础参数 ----------
@@ -925,32 +925,8 @@ rules:
   - "IP-CIDR,172.16.0.0/12,DIRECT,no-resolve"
   - "IP-CIDR,192.168.0.0/16,DIRECT,no-resolve"
   - "AND,((DST-PORT,123),(NETWORK,udp)),DIRECT"
-  - "DOMAIN-SUFFIX,doubao.com,DIRECT"
-  - "DOMAIN-SUFFIX,doubaocdn.com,DIRECT"
   - "DOMAIN-SUFFIX,banksteel.com,DIRECT"
   - "DOMAIN-SUFFIX,banksteeltech.com,DIRECT"
-  - "DOMAIN-SUFFIX,byteimg.com,DIRECT"
-  - "DOMAIN-SUFFIX,bytescm.com,DIRECT"
-  - "DOMAIN-SUFFIX,bytegoofy.com,DIRECT"
-  - "DOMAIN-SUFFIX,bytednsdoc.com,DIRECT"
-  - "DOMAIN-SUFFIX,bytecdntp.com,DIRECT"
-  - "DOMAIN-SUFFIX,bytetos.com,DIRECT"
-  - "DOMAIN-SUFFIX,douyinpic.com,DIRECT"
-  - "DOMAIN-SUFFIX,douyinstatic.com,DIRECT"
-  - "DOMAIN-SUFFIX,volccdn.com,DIRECT"
-  - "DOMAIN-SUFFIX,volces.com,DIRECT"
-  - "DOMAIN-SUFFIX,volcengine.com,DIRECT"
-  - "DOMAIN-SUFFIX,snssdk.com,DIRECT"
-  - "DOMAIN-SUFFIX,pstatp.com,DIRECT"
-  - "DOMAIN-SUFFIX,zijieapi.com,DIRECT"
-  - "DOMAIN-SUFFIX,ibytedapm.com,DIRECT"
-  - "DOMAIN-SUFFIX,bytedance.com,DIRECT"
-  - "DOMAIN-SUFFIX,bytedance.net,DIRECT"
-  - "DOMAIN-SUFFIX,ctobsnssdk.com,DIRECT"
-  - "DOMAIN-SUFFIX,dingtalk.com,DIRECT"
-  - "DOMAIN-SUFFIX,dingtalkapps.com,DIRECT"
-  - "DOMAIN-SUFFIX,dingtalkcloud.com,DIRECT"
-  - "IP-CIDR,100.100.100.200/32,REJECT,no-resolve"
   - "GEOSITE,private,DIRECT"
   - "GEOIP,private,DIRECT,no-resolve"
   - "DOMAIN-SUFFIX,googleapis.cn,🚀 策略选择"

@@ -1,14 +1,14 @@
 // ============================================================
-// mihomo-config-kit v1.6.0 [MRS 全量二进制规则版] — Mihomo 覆写脚本（FlClash / Clash Party / Clash Meta）
+// mihomo-config-kit v1.7.0 [MRS 全量二进制规则版] — Mihomo 覆写脚本（FlClash / Clash Party / Clash Meta）
 // 本文件由 scripts/build.js 自动生成，请勿手动编辑
 // 覆盖内容：DNS(fake-ip) / Sniffer / 代理组 / rule-providers / rules
 // DNS：arc 缓存、respect-rules + nameserver-policy 防泄漏、fake-ip-filter 含 geosite:cn + 社区 rule-set:fakeip-filter
 // 分组顺序：策略选择 → 自动/手动 → 国内/国外 AI → 应用分流 → 漏网之鱼 → 区域节点组
-// 规则顺序：内网四段 → NTP 直连 → 直连白名单（含拦截） → private 兜底 → googleapis.cn 例外 → MetaCubeX/meta-rules-dat 全量 .mrs 分流（domain + ipcidr no-resolve） → GEOIP,CN → GEOSITE,cn → 漏网之鱼
+// 规则顺序：内网四段 → NTP 直连 → 本地直连域名 → private 兜底 → googleapis.cn 例外 → MetaCubeX/meta-rules-dat 全量 .mrs 分流（domain + ipcidr no-resolve） → GEOIP,CN → GEOSITE,cn → 漏网之鱼
 // ============================================================
 
 var MIHOMO_KIT = {
-  "version": "1.6.0",
+  "version": "1.7.0",
   "variant": "mrs",
   "privateCidrs": [
     "127.0.0.0/8",
@@ -16,33 +16,9 @@ var MIHOMO_KIT = {
     "172.16.0.0/12",
     "192.168.0.0/16"
   ],
-  "directRules": [
-    "DOMAIN-SUFFIX,doubao.com,DIRECT",
-    "DOMAIN-SUFFIX,doubaocdn.com,DIRECT",
-    "DOMAIN-SUFFIX,banksteel.com,DIRECT",
-    "DOMAIN-SUFFIX,banksteeltech.com,DIRECT",
-    "DOMAIN-SUFFIX,byteimg.com,DIRECT",
-    "DOMAIN-SUFFIX,bytescm.com,DIRECT",
-    "DOMAIN-SUFFIX,bytegoofy.com,DIRECT",
-    "DOMAIN-SUFFIX,bytednsdoc.com,DIRECT",
-    "DOMAIN-SUFFIX,bytecdntp.com,DIRECT",
-    "DOMAIN-SUFFIX,bytetos.com,DIRECT",
-    "DOMAIN-SUFFIX,douyinpic.com,DIRECT",
-    "DOMAIN-SUFFIX,douyinstatic.com,DIRECT",
-    "DOMAIN-SUFFIX,volccdn.com,DIRECT",
-    "DOMAIN-SUFFIX,volces.com,DIRECT",
-    "DOMAIN-SUFFIX,volcengine.com,DIRECT",
-    "DOMAIN-SUFFIX,snssdk.com,DIRECT",
-    "DOMAIN-SUFFIX,pstatp.com,DIRECT",
-    "DOMAIN-SUFFIX,zijieapi.com,DIRECT",
-    "DOMAIN-SUFFIX,ibytedapm.com,DIRECT",
-    "DOMAIN-SUFFIX,bytedance.com,DIRECT",
-    "DOMAIN-SUFFIX,bytedance.net,DIRECT",
-    "DOMAIN-SUFFIX,ctobsnssdk.com,DIRECT",
-    "DOMAIN-SUFFIX,dingtalk.com,DIRECT",
-    "DOMAIN-SUFFIX,dingtalkapps.com,DIRECT",
-    "DOMAIN-SUFFIX,dingtalkcloud.com,DIRECT",
-    "IP-CIDR,100.100.100.200/32,REJECT,no-resolve"
+  "extraDirectDomains": [
+    "banksteel.com",
+    "banksteeltech.com"
   ],
   "fakeIpFilter": [
     "*.lan",
@@ -756,12 +732,12 @@ function main(config) {
     };
     cfg["rule-providers"] = rp;
 
-    // ---------- 8. 规则：内网四段 → NTP 直连 → 置顶白名单/黑名单 → private 兜底 → 例外 → 分流 → 兜底 ----------
+    // ---------- 8. 规则：内网四段 → NTP 直连 → 本地直连域名 → private 兜底 → 例外 → 分流 → 兜底 ----------
     var rules = [];
     D.privateCidrs.forEach(function (c) { rules.push("IP-CIDR," + c + ",DIRECT,no-resolve"); });
     // 系统对时优先于业务分流：很多节点丢弃/限制 UDP 123，时间偏差会连带让 DoH 的 TLS 证书校验失败
     rules.push("AND,((DST-PORT,123),(NETWORK,udp)),DIRECT");
-    D.directRules.forEach(function (r) { rules.push(r); });
+    D.extraDirectDomains.forEach(function (d) { rules.push("DOMAIN-SUFFIX," + d + ",DIRECT"); });
     rules.push("GEOSITE,private,DIRECT");
     rules.push("GEOIP,private,DIRECT,no-resolve");
     // 修复 Google Play 下载/更新一直「等待中」：services.googleapis.cn 解析到境内 IP，需早于国内分流走代理

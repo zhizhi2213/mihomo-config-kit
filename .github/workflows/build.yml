@@ -10,7 +10,6 @@ on:
       - main
     paths:
       - 'scripts/**'
-      - 'config/**'
       - '.github/workflows/build.yml'
 
 permissions:

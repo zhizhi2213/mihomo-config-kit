@@ -6,8 +6,7 @@
  * FlClash / Clash Party / Clash Meta 系客户端导入后，会在订阅配置基础上重建
  * DNS(fake-ip) / Sniffer / 代理组 / rule-providers / rules，不依赖任何上游项目。
  *
- * 只需要维护两个地方：
- * - config/direct-domains.txt   直连白名单（置顶，按住 ai-global.rule 里的字节系域名走直连）
+ * 只需要维护：
  * - 本文件顶部的数据区          区域正则 / 应用分组 / 分流规则源
  */
 
@@ -21,8 +20,7 @@ const OUTPUT_MRS = path.join(ROOT, "dist", "mihomo-config-mrs.js");
 const OUTPUT_YAML = path.join(ROOT, "dist", "mihomo-config.yaml");
 const OUTPUT_MRS_YAML = path.join(ROOT, "dist", "mihomo-config-mrs.yaml");
 const LOCAL_YAML = path.join(ROOT, "config.local.yaml");
-const DIRECT_DOMAINS_FILE = path.join(ROOT, "config", "direct-domains.txt");
-const VERSION = "1.6.0";
+const VERSION = "1.7.0";
 
 // ---------- 基础参数 ----------
 const PRIVATE_CIDRS = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"];
@@ -59,7 +57,7 @@ const SNIFFER_SKIP_DOMAINS = [
   "+.chatgpt.com",
 ];
 
-// fake-ip 白名单：这些域名始终真实解析（否则会破坏局域网发现、对时、游戏联机等）
+// fake-ip 豁免清单：这些域名始终真实解析（否则会破坏局域网发现、对时、游戏联机等）
 const FAKE_IP_FILTER = [
   "*.lan",
   "*.local",
@@ -122,6 +120,9 @@ const G = {
   tw: "🇨🇳 台湾节点",
 };
 
+// 本地 hosts / 必须绕过上游分流的域名：生成 DOMAIN-SUFFIX,<域名>,DIRECT，置于所有 RULE-SET 之前。
+const EXTRA_DIRECT_DOMAINS = ["banksteel.com", "banksteeltech.com"];
+
 // ---------- 区域节点组（JS 正则，忽略大小写；无匹配节点的区域自动省略） ----------
 const REGION_GROUPS = [
   { name: G.hk, include: "港|hk|hong ?kong", exclude: "美|us|台|tw|日|jp|新加坡|sg|韩|kr" },
@@ -172,8 +173,7 @@ const APP_GROUPS = [
 const RULE_BASE = "https://yfamilys.com/rule";
 
 // v1.4.0 起移除 anti-AD：该源 payload 是 `+.域名` 的 domain 格式，用 behavior: classical
-// 加载时内核会逐条刷 "parse classical rule ... missing subsequent parameters"，去广告实际大面积失效，
-// 还逼着用 config/direct-domains.txt 救回被误杀的字节/豆包域名。去掉后白名单仍需保留（见 README）。
+// 加载时内核会逐条刷 "parse classical rule ... missing subsequent parameters"，去广告实际大面积失效。
 
 const RULESETS = [
   ["ai-cn", G.aiCn],
@@ -268,37 +268,6 @@ const MRS_RULESETS = [
   { key: "proxy", behavior: "domain", path: "geosite/geolocation-!cn.mrs", target: G.strategy },
 ];
 
-function loadDirectRules() {
-  if (!fs.existsSync(DIRECT_DOMAINS_FILE)) {
-    throw new Error(`未找到直连域名清单: ${DIRECT_DOMAINS_FILE}`);
-  }
-
-  const seen = new Set();
-  const rules = [];
-
-  fs.readFileSync(DIRECT_DOMAINS_FILE, "utf8")
-    .split(/\r?\n/)
-    .forEach((rawLine, idx) => {
-      const line = rawLine.replace(/\s+#.*$/, "").trim();
-      if (!line || line.startsWith("#")) return;
-
-      // 含逗号视为完整规则行（如 DOMAIN-KEYWORD,xxx,REJECT），否则按域名简写补全
-      const rule = line.includes(",") ? line : `DOMAIN-SUFFIX,${line},DIRECT`;
-
-      if (seen.has(rule)) {
-        console.warn(`  ⚠ 清单第 ${idx + 1} 行重复，已跳过: ${rule}`);
-        return;
-      }
-      seen.add(rule);
-      rules.push(rule);
-    });
-
-  if (rules.length === 0) {
-    throw new Error(`直连域名清单为空: ${DIRECT_DOMAINS_FILE}`);
-  }
-  return rules;
-}
-
 /**
  * 产物头部不再写入构建时间戳。
  *
@@ -311,7 +280,7 @@ function buildData(variant = "classical") {
     version: VERSION,
     variant,
     privateCidrs: PRIVATE_CIDRS,
-    directRules: loadDirectRules(),
+    extraDirectDomains: EXTRA_DIRECT_DOMAINS,
     fakeIpFilter: FAKE_IP_FILTER,
     communityFakeIpFilterKey: COMMUNITY_FAKEIP_FILTER_KEY,
     communityFakeIpFilterUrl: COMMUNITY_FAKEIP_FILTER_URL,
@@ -608,12 +577,12 @@ function main(config) {
     };
     cfg["rule-providers"] = rp;
 
-    // ---------- 8. 规则：内网四段 → NTP 直连 → 置顶白名单/黑名单 → private 兜底 → 例外 → 分流 → 兜底 ----------
+    // ---------- 8. 规则：内网四段 → NTP 直连 → 本地直连域名 → private 兜底 → 例外 → 分流 → 兜底 ----------
     var rules = [];
     D.privateCidrs.forEach(function (c) { rules.push("IP-CIDR," + c + ",DIRECT,no-resolve"); });
     // 系统对时优先于业务分流：很多节点丢弃/限制 UDP 123，时间偏差会连带让 DoH 的 TLS 证书校验失败
     rules.push("AND,((DST-PORT,123),(NETWORK,udp)),DIRECT");
-    D.directRules.forEach(function (r) { rules.push(r); });
+    D.extraDirectDomains.forEach(function (d) { rules.push("DOMAIN-SUFFIX," + d + ",DIRECT"); });
     rules.push("GEOSITE,private,DIRECT");
     rules.push("GEOIP,private,DIRECT,no-resolve");
     // 修复 Google Play 下载/更新一直「等待中」：services.googleapis.cn 解析到境内 IP，需早于国内分流走代理
@@ -650,7 +619,7 @@ function generate(variant = "classical") {
 // 覆盖内容：DNS(fake-ip) / Sniffer / 代理组 / rule-providers / rules
 // DNS：arc 缓存、respect-rules + nameserver-policy 防泄漏、fake-ip-filter 含 geosite:cn + 社区 rule-set:fakeip-filter
 // 分组顺序：策略选择 → 自动/手动 → 国内/国外 AI → 应用分流 → 漏网之鱼 → 区域节点组
-// 规则顺序：内网四段 → NTP 直连 → 直连白名单（含拦截） → private 兜底 → googleapis.cn 例外 → ${ruleSourceDesc} → GEOIP,CN → GEOSITE,cn → 漏网之鱼
+// 规则顺序：内网四段 → NTP 直连 → 本地直连域名 → private 兜底 → googleapis.cn 例外 → ${ruleSourceDesc} → GEOIP,CN → GEOSITE,cn → 漏网之鱼
 // ============================================================
 
 var MIHOMO_KIT = ${JSON.stringify(data, null, 2)};
@@ -798,7 +767,7 @@ function generateYaml(variant = "classical", code = generate(variant)) {
     "# 使用方式：",
     "#   1) 作为 YAML 覆写（Override / Mixin）：直接导入，所有分组已启用 include-all，自动接管订阅节点并剔除伪节点",
     "#   2) 作为独立主配置：取消下方 proxy-providers 注释并填入你的订阅链接即可独立运行",
-    `# 规则顺序：内网四段 → NTP 直连 → 直连白名单（含拦截） → private 兜底 → googleapis.cn 例外 → ${ruleSourceDesc} → GEOIP,CN → GEOSITE,cn → 漏网之鱼`,
+    `# 规则顺序：内网四段 → NTP 直连 → 本地直连域名 → private 兜底 → googleapis.cn 例外 → ${ruleSourceDesc} → GEOIP,CN → GEOSITE,cn → 漏网之鱼`,
     "# ============================================================",
     "",
     "# ---------- 1. 基础参数 ----------",
@@ -938,11 +907,11 @@ function verify(code, variant = "classical") {
   if (ntpIdx === -1 || firstRuleSet === -1 || ntpIdx > firstRuleSet) {
     throw new Error("规则：NTP 直连缺失或未排在所有 RULE-SET 之前");
   }
-  const missing = data.directRules.filter((r) => !rules.includes(r));
-  if (missing.length) throw new Error(`规则：直连白名单未注入 -> ${missing.slice(0, 3).join(" | ")}`);
-  if (rules.indexOf(data.directRules[0]) !== PRIVATE_CIDRS.length + 1) throw new Error("规则：白名单未紧跟内网/NTP 规则置顶");
-  if (rules.indexOf("GEOIP,private,DIRECT,no-resolve") < rules.indexOf(data.directRules[data.directRules.length - 1])) {
-    throw new Error("规则：白名单/黑名单必须排在 GEOIP,private 之前以支持拦截特定 CGNAT 地址");
+  const extraDirectRules = data.extraDirectDomains.map((d) => `DOMAIN-SUFFIX,${d},DIRECT`);
+  const missingExtra = extraDirectRules.filter((r) => !rules.includes(r));
+  if (missingExtra.length) throw new Error(`规则：本地直连域名未注入 -> ${missingExtra.join(" | ")}`);
+  if (Math.max(...extraDirectRules.map((r) => rules.indexOf(r))) > firstRuleSet) {
+    throw new Error("规则：本地直连域名必须排在所有 RULE-SET 之前");
   }
   if (!rules.includes("DOMAIN-SUFFIX,googleapis.cn,🚀 策略选择")) throw new Error("规则：googleapis.cn 修复规则缺失");
   if (rules.some((r) => r.includes("anti-ad"))) throw new Error("规则：不应再有 anti-AD 规则");

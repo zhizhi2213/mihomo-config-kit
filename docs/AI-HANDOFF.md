@@ -34,12 +34,12 @@ node scripts/build.js            # 生成 + 自检（唯一必须掌握的命令
 成功输出形如：
 
 ```
-✓ 已生成 dist/mihomo-config.js [Classical 标准版 (yfamilys)]（约 20 KB）
-  分组 29 个 / 规则 72 条 / 规则源 36 个
-✓ 已生成 dist/mihomo-config.yaml [Classical 标准版 (yfamilys)]（约 25 KB）
+✓ 已生成 dist/mihomo-config.js [Classical 标准版 (yfamilys)]（约 18 KB）
+  分组 29 个 / 规则 48 条 / 规则源 36 个
+✓ 已生成 dist/mihomo-config.yaml [Classical 标准版 (yfamilys)]（约 24 KB）
   ...
-✓ 已生成 dist/mihomo-config-mrs.js [MRS 二进制版 (MetaCubeX)]（约 23 KB）
-✓ 已生成 dist/mihomo-config-mrs.yaml [MRS 二进制版 (MetaCubeX)]（约 28 KB）
+✓ 已生成 dist/mihomo-config-mrs.js [MRS 二进制版 (MetaCubeX)]（约 21 KB）
+✓ 已生成 dist/mihomo-config-mrs.yaml [MRS 二进制版 (MetaCubeX)]（约 27 KB）
   自检通过：DNS / Sniffer / 分组顺序 / 区域匹配 / 伪节点剔除 / 规则引用 / provider 模式 / MRS 校验 / YAML 产物校验
 ```
 
@@ -51,7 +51,6 @@ node scripts/build.js            # 生成 + 自检（唯一必须掌握的命令
 
 | 文件 | 职责 | 什么时候动它 |
 |---|---|---|
-| `config/direct-domains.txt` | 置顶直连白名单（数据文件，26 条，含一条 CGNAT 元数据 REJECT） | 某个 App 的域名被 `ai-global.rule` 判进了国外 AI 代理组 |
 | `scripts/build.js` 顶部数据区 | 区域正则、应用分组、规则源、DNS、探测地址 | 改分组结构、加区域、换规则源 |
 | `scripts/build.js` 中段 `RUNTIME` 模板 | 运行时逻辑（真正跑在客户端里的代码） | 改运行时行为（极少需要） |
 | `scripts/build.js` 的 `generateYaml` / `toYamlLines` | 把 JS 覆写逻辑复用为 YAML 产物（零依赖手写序列化） | 改 YAML 结构或加新段落 |
@@ -68,6 +67,7 @@ node scripts/build.js            # 生成 + 自检（唯一必须掌握的命令
 | `PROBE_URL` | 健康检查地址，**必须 HTTPS** |
 | `INFO_NODE_RE` | 伪节点正则（Traffic / 流量 / 到期 …），建组前剔除 |
 | `FAKE_IP_FILTER` | fake-ip 例外域名（局域网发现、游戏联机、Captive Portal） |
+| `EXTRA_DIRECT_DOMAINS` | 本地 hosts / 强制直连域名，生成 `DOMAIN-SUFFIX,<域名>,DIRECT` 并置于所有 `RULE-SET` 之前 |
 | `G` | 代理组名唯一数据源，改名前先改这里 |
 | `REGION_GROUPS` | 区域 url-test 组：`include` / `exclude` 是 JS 正则 |
 | `APP_GROUPS` | 应用分流组，`style` 决定可选项来源 |
@@ -79,7 +79,7 @@ node scripts/build.js            # 生成 + 自检（唯一必须掌握的命令
 ## 3. 标准操作流程（改任何东西都走这 6 步）
 
 ```bash
-# 1) 改文件（白名单 / build.js 数据区）
+# 1) 改文件（build.js 数据区或 RUNTIME 规则段）
 
 # 2) 构建 + 自检（必须綠）
 node scripts/build.js
@@ -181,7 +181,7 @@ curl -sSL -o Proxy.rule https://yfamilys.com/rule/Proxy.rule
 grep -iE "你的域名" Proxy.rule
 ```
 
-3. 确认是「整域命中」才加白名单。子域命中（如 `+.opt.doubao.com`）通常只是遥测/统计域，**不要把整个域直连**，否则会牺牲分流精度。
+3. 确认是「整域命中」才考虑直连。子域命中（如 `+.opt.doubao.com`）通常只是遥测/统计域，**不要把整个域直连**，否则会牺牲分流精度。确需直连时，把域名加入 `scripts/build.js` 的 `EXTRA_DIRECT_DOMAINS`（会生成 `DOMAIN-SUFFIX,<域名>,DIRECT`，早于所有 `RULE-SET`），或在客户端里用自定义规则。
 
 **症状：日志刷 `use of closed network connection`**
 
@@ -201,16 +201,17 @@ grep -iE "你的域名" Proxy.rule
 
 ---
 
-## 7. 白名单为什么必须保留（v1.4.0 起）
+## 7. 为什么不再维护直连白名单（v1.7.0 起）
 
-v1.4.0 移除 anti-AD 后，**置顶白名单 `config/direct-domains.txt` 仍然不能删**，理由从「防去广告误杀」换成了「防国外 AI 组误收」：
+v1.6.0 及以前使用 `config/direct-domains.txt` 置顶 25 个字节系 / 钉钉域名，外加一条 `100.100.100.200/32 REJECT`。v1.7.0 完全删除整份白名单，原因：
 
-| 域名 | 现状 | 结论 |
-|---|---|---|
-| `doubao.com` / `bytedance.com` / `zijieapi.com` / `bytednsdoc.com` 等字节系 | yfamilys `ai-global.rule` 含这些整域条目 → 🌍 国外 AI（代理组） | 必须靠白名单置顶按住直连，否则国内 CDN 走代理会加载失败 |
-| `ctobsnssdk.com` / 钉钉三域 | 埋点域、静态资源域走代理时页面功能异常 | 保持直连 |
+- 真实内核 A/B 测试（2026-12-14）显示，25 个域名里有 22 个可由上游规则直连：18 个命中 `GeoSite,cn → 🌐 全球直连`（含 `banksteel.com`），`doubao.com` / `doubaocdn.com` 命中 `ai-cn → 🇨🇳 国内 AI`，`douyinpic.com` / `douyinstatic.com` 命中 `china-media → 🍔 国内媒体`。
+- `banksteel.com` / `banksteeltech.com` 需要走本地 hosts，因此单独保留在 `EXTRA_DIRECT_DOMAINS` 中，显式生成 `DOMAIN-SUFFIX,...,DIRECT`，避免上游规则变化或未收录时误走代理。
+- 只有 `snssdk.com`、`ctobsnssdk.com` 不再命中上游直连规则，会落到 `MATCH → 🐟 漏网之鱼`（默认走策略选择）。
+- `100.100.100.200` 从 `REJECT` 变为 `GEOIP,private → DIRECT`。
+- 上述行为变化已由用户确认接受。删除后维护入口只剩 `scripts/build.js`，同时可以减少一个数据文件和 CI 触发路径。
 
-`ai-global.rule` 每日更新，今天没收录不代表明天没有，清单里其余条目作为保险保留。想收紧（只放行业务子域）就删对应白名单条目，不用改代码。
+如果以后需要增加本地直连域名，加入 `EXTRA_DIRECT_DOMAINS`；其他特殊例外再在规则生成段补充 `DOMAIN-SUFFIX,<域名>,DIRECT`（早于相关 `RULE-SET`）。不要在没有真实内核测试的情况下恢复整份白名单。
 
 ---
 
@@ -219,7 +220,7 @@ v1.4.0 移除 anti-AD 后，**置顶白名单 `config/direct-domains.txt` 仍然
 ```
 1  IP-CIDR 内网四段（no-resolve） → DIRECT
 2  AND,((DST-PORT,123),(NETWORK,udp)) → DIRECT（NTP，早于所有 RULE-SET）
-3  config/direct-domains.txt 白名单 / 拦截（逐条，置顶；含 100.100.100.200/32 REJECT）
+3  EXTRA_DIRECT_DOMAINS（如 banksteel.com / banksteeltech.com） → DIRECT（本地 hosts）
 4  GEOSITE,private + GEOIP,private,no-resolve → DIRECT（私网兜底）
 5  DOMAIN-SUFFIX,googleapis.cn → 🚀 策略选择（Google Play 下载例外）
 6  RULESETS 35 组（MRS 40 组）→ 各应用组（ai-cn / ai-global / Microsoft / Apple / … / ASN-CN）
@@ -227,7 +228,7 @@ v1.4.0 移除 anti-AD 后，**置顶白名单 `config/direct-domains.txt` 仍然
 8  MATCH → 🐟 漏网之鱼
 ```
 
-**先匹配先生效**：想让某个域名强制直连，唯一入口是第 3 层白名单（置顶，早于所有 `RULE-SET`）。想让某个域名强制走代理且不被国内兜底捞回，要插在 `GEOSITE,cn` 之前——`googleapis.cn` 就是这么做的。
+**先匹配先生效**：需要走本地 hosts 或强制直连的域名，优先加入 `EXTRA_DIRECT_DOMAINS`；其他特殊例外可加入 `DOMAIN-SUFFIX,<域名>,DIRECT`，位置需早于相关 `RULE-SET`。想让某个域名强制走代理且不被国内兜底捞回，要插在 `GEOSITE,cn` 之前——`googleapis.cn` 就是这么做的。
 
 ---
 
@@ -246,4 +247,4 @@ v1.4.0 移除 anti-AD 后，**置顶白名单 `config/direct-domains.txt` 仍然
 
 - **重新应用覆写**：改完只能由用户在客户端里点一次，agent 无法代劳。
 - **`gh auth refresh -s workflow`**：一旦要改 `.github/workflows/`，token 需要有该 scope，需用户授权。
-- **判断「值不值得加白名单」**：涉及「直连 vs 代理」的取舍，最后由用户决定。
+- **判断「值不值得加直连 / 代理例外」**：涉及「直连 vs 代理」的取舍，最后由用户决定。
