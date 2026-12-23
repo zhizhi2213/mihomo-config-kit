@@ -397,6 +397,7 @@ function main(config) {
 
     // ---------- 1. 基础参数 ----------
     if (!cfg.mode) cfg.mode = "rule";
+    cfg.ipv6 = false;
     cfg["unified-delay"] = true;
     cfg["tcp-concurrent"] = true;
     cfg["find-process-mode"] = "off";

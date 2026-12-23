@@ -342,6 +342,7 @@ function main(config) {
 
     // ---------- 1. 基础参数 ----------
     if (!cfg.mode) cfg.mode = "rule";
+    cfg.ipv6 = false;
     cfg["unified-delay"] = true;
     cfg["tcp-concurrent"] = true;
     cfg["find-process-mode"] = "off";
@@ -735,6 +736,7 @@ function generateYaml(variant = "classical", code = generate(variant)) {
     "mixed-port": 7890,
     "allow-lan": false,
     mode: cfg.mode,
+    ipv6: cfg.ipv6,
     "log-level": cfg["log-level"],
     "unified-delay": cfg["unified-delay"],
     "tcp-concurrent": cfg["tcp-concurrent"],
@@ -831,6 +833,7 @@ function verify(code, variant = "classical") {
 
   // --- 场景 A：内联节点（FlClash 常见形态） ---
   const inline = sandbox.main({
+    ipv6: true,
     "global-client-fingerprint": "chrome",
     "bind-address": "*",
     "clash-for-android": { "append-system-dns": false },
@@ -850,6 +853,9 @@ function verify(code, variant = "classical") {
     rules: ["MATCH,DIRECT"],
   });
 
+  if (inline.ipv6 !== false) {
+    throw new Error("基础：顶层 ipv6 未显式关闭");
+  }
   if ("global-client-fingerprint" in inline || "bind-address" in inline || "clash-for-android" in inline) {
     throw new Error("基础：未清理废弃或易告警字段 global-client-fingerprint / bind-address / clash-for-android");
   }
@@ -1064,6 +1070,9 @@ function verifyYaml(yamlText, code, variant = "classical") {
   // YAML 1.1 会把裸 off/yes/no 解析成布尔值，导致 find-process-mode 等枚举字段类型错误
   if (yamlScalar("off") !== '"off"' || yamlScalar("no") !== '"no"') {
     throw new Error("YAML：布尔歧义标量未加引号");
+  }
+  if (!yamlText.includes("ipv6: false")) {
+    throw new Error("YAML：未显式关闭顶层 ipv6");
   }
   if (!yamlText.includes('find-process-mode: "off"')) {
     throw new Error("YAML：find-process-mode 必须以字符串 off 输出");
