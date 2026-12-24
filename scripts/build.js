@@ -235,9 +235,8 @@ const MRS_RULESETS = [
   { key: "tencent", behavior: "domain", path: "geosite/tencent.mrs", target: G.direct },
   { key: "twitter", behavior: "domain", path: "geosite/twitter.mrs", target: G.twitter },
   { key: "twitter-ip", behavior: "ipcidr", path: "geoip/twitter.mrs", target: G.twitter },
-  // 游戏平台（国服/下载 CDN 优先直连，其余走游戏平台组）
+  // 游戏平台（国服优先直连，其余走游戏平台组）
   { key: "games-cn", behavior: "domain", path: "geosite/category-games-cn.mrs", target: G.direct },
-  { key: "steam-cn", behavior: "domain", path: "geosite/steam@cn.mrs", target: G.direct },
   { key: "playstation", behavior: "domain", path: "geosite/playstation.mrs", target: G.game },
   { key: "epic", behavior: "domain", path: "geosite/epicgames.mrs", target: G.game },
   { key: "sony", behavior: "domain", path: "geosite/sony.mrs", target: G.game },

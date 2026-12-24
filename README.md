@@ -73,7 +73,7 @@
 | **DNS** | `fake-ip`（`198.18.0.1/16`）、`cache-algorithm: arc`、`use-system-hosts`、`respect-rules`；主 `nameserver` 仅用境外 DoH（Cloudflare / Google，按分流走代理）；`nameserver-policy` 将 `geosite:cn,private` 定向国内 DoH（阿里 / DNSPod）；`proxy-server-nameserver` 与 `direct-nameserver` 同样使用国内 DoH；删除旧 `fallback` / `fallback-filter`，避免并发抢答导致 DNS 泄漏；`fake-ip-filter` 包含 `geosite:cn`、`geosite:private`、社区 `fakeip-filter.mrs` 以及对时 / STUN / 游戏主机等豁免 |
 | **Sniffer** | 启用 HTTP / TLS / QUIC 嗅探；`parse-pure-ip`；内网 CIDR 加入 `skip-dst-address`；Apple 与 OpenAI 系列域名加入 `skip-domain` |
 | **代理组** | 策略选择 / 自动选择 / 手动选择 / 21 个应用分流组 / 漏网之鱼 / 11 个区域节点组；健康检查统一使用 `https://www.gstatic.com/generate_204` |
-| **规则** | Classical 版 35 组 `classical` 规则集；MRS 版 40 组 `domain` / `ipcidr` 规则集，IP 规则自动追加 `no-resolve`；两版均以 `GEOIP,CN` 与 `GEOSITE,cn` 作为国内兜底 |
+| **规则** | Classical 版 35 组 `classical` 规则集；MRS 版 39 组 `domain` / `ipcidr` 规则集，IP 规则自动追加 `no-resolve`；两版均以 `GEOIP,CN` 与 `GEOSITE,cn` 作为国内兜底 |
 | **兼容清理** | 开启 `unified-delay`、`tcp-concurrent`；关闭 `find-process-mode`；清理 `clash-for-android`、`profile.tracing`、`global-client-fingerprint`、`bind-address` 及非 `utun` 开头的 `tun.device` |
 
 ---
@@ -107,7 +107,7 @@
 3  本地直连域名   EXTRA_DIRECT_DOMAINS（如 banksteel.com / banksteeltech.com） → DIRECT
 4  私网兜底       GEOSITE,private + GEOIP,private,no-resolve → DIRECT
 5  代理例外       DOMAIN-SUFFIX,googleapis.cn → 🚀 策略选择
-6  应用分流       Classical 35 组 / MRS 40 组 RULE-SET（IP 规则均带 no-resolve）
+6  应用分流       Classical 35 组 / MRS 39 组 RULE-SET（IP 规则均带 no-resolve）
 7  国内兜底       GEOIP,CN,no-resolve → 🌐 全球直连；GEOSITE,cn → 🌐 全球直连
 8  最终兜底       MATCH → 🐟 漏网之鱼
 ```
@@ -121,7 +121,7 @@
 | 版本 | 来源 | 规则集 | 格式 |
 | --- | --- | --- | --- |
 | Classical | [yfamilys](https://yfamilys.com/config/shadowrocket_basic.conf) | 35 组 | `behavior: classical` + `format: yaml` |
-| MRS | [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat/tree/meta/geo) | 40 组 | `behavior: domain` / `ipcidr` + `format: mrs` |
+| MRS | [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat/tree/meta/geo) | 39 组 | `behavior: domain` / `ipcidr` + `format: mrs` |
 | 两版通用 | [wwqgtxx/clash-rules](https://github.com/wwqgtxx/clash-rules) | `fakeip-filter.mrs` | 仅用于 DNS `fake-ip-filter`，不产出 `RULE-SET` |
 
 MRS 版中 `GitHub` 规则置于 `Microsoft` 之前，避免 GitHub 域名被微软规则提前命中。

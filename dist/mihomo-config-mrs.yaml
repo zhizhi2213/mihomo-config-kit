@@ -729,13 +729,6 @@ rule-providers:
     url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/category-games-cn.mrs"
     path: "./providers/rules/mrs-games-cn.mrs"
     interval: 86400
-  steam-cn:
-    type: http
-    behavior: domain
-    format: mrs
-    url: "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/steam@cn.mrs"
-    path: "./providers/rules/mrs-steam-cn.mrs"
-    interval: 86400
   playstation:
     type: http
     behavior: domain
@@ -945,7 +938,6 @@ rules:
   - "RULE-SET,twitter,📄 Twitter"
   - "RULE-SET,twitter-ip,📄 Twitter,no-resolve"
   - "RULE-SET,games-cn,🌐 全球直连"
-  - "RULE-SET,steam-cn,🌐 全球直连"
   - "RULE-SET,playstation,🎮 游戏平台"
   - "RULE-SET,epic,🎮 游戏平台"
   - "RULE-SET,sony,🎮 游戏平台"

@@ -223,7 +223,7 @@ v1.6.0 及以前使用 `config/direct-domains.txt` 置顶 25 个字节系 / 钉�
 3  EXTRA_DIRECT_DOMAINS（如 banksteel.com / banksteeltech.com） → DIRECT（本地 hosts）
 4  GEOSITE,private + GEOIP,private,no-resolve → DIRECT（私网兜底）
 5  DOMAIN-SUFFIX,googleapis.cn → 🚀 策略选择（Google Play 下载例外）
-6  RULESETS 35 组（MRS 40 组）→ 各应用组（ai-cn / ai-global / Microsoft / Apple / … / ASN-CN）
+6  RULESETS 35 组（MRS 39 组）→ 各应用组（ai-cn / ai-global / Microsoft / Apple / … / ASN-CN）
 7  GEOIP,CN,no-resolve → 🌐 全球直连（按 IP）；GEOSITE,cn → 🌐 全球直连（按域名）
 8  MATCH → 🐟 漏网之鱼
 ```

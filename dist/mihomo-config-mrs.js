@@ -296,12 +296,6 @@ var MIHOMO_KIT = {
       "target": "🌐 全球直连"
     },
     {
-      "key": "steam-cn",
-      "behavior": "domain",
-      "path": "geosite/steam@cn.mrs",
-      "target": "🌐 全球直连"
-    },
-    {
       "key": "playstation",
       "behavior": "domain",
       "path": "geosite/playstation.mrs",
